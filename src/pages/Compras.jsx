@@ -1,14 +1,14 @@
 // src/pages/Compras.jsx
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { Plus, Calendar, Mail } from 'lucide-react';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
 import { crearDoc, actualizarDoc, eliminarDoc } from '@/lib/firestoreHelpers';
 import { GOOGLE_SCRIPT_URL } from '@/api';
 import BuscadorSelect from '@/components/BuscadorSelect';
 import { useAuth } from '@/hooks/useAuth';
-import { auth } from '@/firebase';
+import { auth, db } from '@/firebase';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
-import { limit, orderBy, where } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query, startAfter, where } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 
 // Servicios
@@ -45,6 +45,9 @@ export default function Compras() {
 
   const [activeTab, setActiveTab] = useState('facturas');
   const [cargarTodoFacturas, setCargarTodoFacturas] = useState(false);
+  const [cargandoTodoFacturas, setCargandoTodoFacturas] = useState(false);
+  const [cantidadCargadaFacturas, setCantidadCargadaFacturas] = useState(0);
+  const [facturasHistoricas, setFacturasHistoricas] = useState([]);
   const [paginaFacturas, setPaginaFacturas] = useState(0);
   const facturasPorPagina = 100;
 
@@ -167,33 +170,69 @@ export default function Compras() {
     return '';
   }, []);
 
-  const facturasConstraints = useMemo(() => {
+  const facturasBaseConstraints = useMemo(() => {
     const c = [];
-    const isFiltered = filtroFechaDesde || filtroFechaHasta;
-
     if (filtroFechaDesde) c.push(where('fecha', '>=', filtroFechaDesde));
     if (filtroFechaHasta) c.push(where('fecha', '<=', filtroFechaHasta));
-
     c.push(orderBy('fecha', 'desc'));
-    if (!cargarTodoFacturas) {
-      c.push(limit(isFiltered ? 500 : 100));
-    }
-
     return c;
-  }, [filtroFechaDesde, filtroFechaHasta, cargarTodoFacturas]);
+  }, [filtroFechaDesde, filtroFechaHasta]);
+
+  const facturasConstraints = useMemo(() => [
+    ...facturasBaseConstraints,
+    limit(filtroFechaDesde || filtroFechaHasta ? 500 : 100),
+  ], [facturasBaseConstraints, filtroFechaDesde, filtroFechaHasta]);
 
   const { data: facturas } = useFirestoreQuery('facturas_compras', facturasConstraints);
+
+  useEffect(() => {
+    setFacturasHistoricas([]);
+    setCargarTodoFacturas(false);
+    setCantidadCargadaFacturas(0);
+    setPaginaFacturas(0);
+  }, [filtroFechaDesde, filtroFechaHasta]);
+
+  const handleCargarTodoFacturas = async () => {
+    if (cargandoTodoFacturas || cargarTodoFacturas) return;
+    setCargandoTodoFacturas(true);
+    try {
+      const lote = 500;
+      const todas = [];
+      let ultimoDoc = null;
+      let continuar = true;
+
+      while (continuar) {
+        const constraints = [...facturasBaseConstraints];
+        if (ultimoDoc) constraints.push(startAfter(ultimoDoc));
+        constraints.push(limit(lote));
+        const snapshot = await getDocs(query(collection(db, 'facturas_compras'), ...constraints));
+        todas.push(...snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        setCantidadCargadaFacturas(todas.length);
+        continuar = snapshot.docs.length === lote;
+        ultimoDoc = snapshot.docs.at(-1) || null;
+      }
+
+      setFacturasHistoricas(todas);
+      setCargarTodoFacturas(true);
+    } catch (error) {
+      console.error('Error al cargar todas las facturas de compras:', error);
+      toast.error('No se pudieron cargar todas las facturas. Probá de nuevo.');
+    } finally {
+      setCargandoTodoFacturas(false);
+    }
+  };
 
   const facturasRender = useMemo(() => {
     const idsBorrados = deletedFacturas.map(String);
     const optimistasValidas = optimisticFacturas.filter((o) => !idsBorrados.includes(obtenerIdReal(o)));
     const idsOptimistas = optimistasValidas.map((o) => obtenerIdReal(o));
-    const realesValidas = (facturas || []).filter((f) => {
+    const fuentesReales = [...(facturas || []), ...facturasHistoricas];
+    const realesValidas = fuentesReales.filter((f) => {
       const id = obtenerIdReal(f);
       return !idsBorrados.includes(id) && !idsOptimistas.includes(id);
     });
     return [...optimistasValidas, ...realesValidas];
-  }, [facturas, optimisticFacturas, deletedFacturas, obtenerIdReal]);
+  }, [facturas, facturasHistoricas, optimisticFacturas, deletedFacturas, obtenerIdReal]);
 
   const ordenesRender = useMemo(() => {
     const idsBorrados = deletedOcs.map(String);
@@ -1326,10 +1365,11 @@ export default function Compras() {
             {!cargarTodoFacturas && (facturas || []).length >= topeActualFacturas && (
               <button
                 type="button"
-                onClick={() => setCargarTodoFacturas(true)}
-                className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold cursor-pointer transition-colors"
+                onClick={handleCargarTodoFacturas}
+                disabled={cargandoTodoFacturas}
+                className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-bold cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait"
               >
-                Cargar todo
+                {cargandoTodoFacturas ? `Cargando... ${cantidadCargadaFacturas}` : 'Cargar todo'}
               </button>
             )}
           </div>
