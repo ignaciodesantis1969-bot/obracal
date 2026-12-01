@@ -1,5 +1,6 @@
 // src/lib/planificacionHelpers.js
 // Utilidades para el módulo de Planificación
+import { aFechaLocal } from '@/utils/fechas';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // UTILIDADES DE TEXTO
@@ -356,8 +357,11 @@ export function validarSolapamientoOperario(operarioId, fechaInicio, fechaFin, t
     return { ok: true, conflicto: null };
   }
 
-  const inicio = new Date(fechaInicio + 'T00:00:00');
-  const fin = new Date(fechaFin + 'T00:00:00');
+  const inicio = aFechaLocal(fechaInicio);
+  const fin = aFechaLocal(fechaFin);
+  if (!inicio || !fin) {
+    return { ok: true, conflicto: null };
+  }
 
   for (const t of tareasDelPlan) {
     if (String(t.id) === String(tareaActualId)) continue;
@@ -370,8 +374,9 @@ export function validarSolapamientoOperario(operarioId, fechaInicio, fechaFin, t
 
     if (!t.fecha_inicio || !t.fecha_fin) continue;
 
-    const tInicio = new Date(t.fecha_inicio + 'T00:00:00');
-    const tFin = new Date(t.fecha_fin + 'T00:00:00');
+    const tInicio = aFechaLocal(t.fecha_inicio);
+    const tFin = aFechaLocal(t.fecha_fin);
+    if (!tInicio || !tFin) continue;
 
     const solapa = !(fin < tInicio || inicio > tFin);
     if (solapa) {

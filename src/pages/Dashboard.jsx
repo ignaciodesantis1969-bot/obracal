@@ -34,6 +34,7 @@ import {
 } from 'recharts';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
 import { cn } from '@/lib/utils';
+import { aFechaLocal, diasHasta } from '@/utils/fechas';
 
 export default function Dashboard() {
   // ═══════════════════════════════════════════════════════════════════════
@@ -265,8 +266,8 @@ export default function Dashboard() {
         conteo.entregado++;
       } else if (est === 'aprobado' || est === 'aprobada') {
         conteo.aprobado++;
-        if (Boolean(p.en_ejecucion)) conteo.en_ejecucion++;
-        if (Boolean(p.finalizado)) conteo.finalizado++;
+        if (p.en_ejecucion) conteo.en_ejecucion++;
+        if (p.finalizado) conteo.finalizado++;
       } else if (est === 'rechazado' || est === 'rechazada') {
         conteo.rechazado++;
       }
@@ -312,8 +313,8 @@ export default function Dashboard() {
         if (!t.fecha_fin) return false;
         const est = normalizarEstado(t.estado);
         if (est === 'completada') return false;
-        const f = new Date(t.fecha_fin + 'T00:00:00');
-        return f >= hoy && f <= en7dias;
+        const f = aFechaLocal(t.fecha_fin);
+        return f ? f >= hoy && f <= en7dias : false;
       })
       .sort((a, b) => String(a.fecha_fin).localeCompare(String(b.fecha_fin)))
       .slice(0, 5);
@@ -325,8 +326,8 @@ export default function Dashboard() {
     return reuniones
       .filter(r => {
         if (!r.fecha) return false;
-        const f = new Date(r.fecha + 'T00:00:00');
-        return f >= hoy;
+        const f = aFechaLocal(r.fecha);
+        return f ? f >= hoy : false;
       })
       .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
       .slice(0, 5);
@@ -606,9 +607,7 @@ export default function Dashboard() {
             <div className="space-y-2">
               {tareasCriticas.map((t, idx) => {
                 const plan = planes.find(p => String(p.id) === String(t.plan_id));
-                const diasRestantes = Math.ceil(
-                  (new Date(t.fecha_fin + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / (1000 * 60 * 60 * 24)
-                );
+                const diasRestantes = diasHasta(t.fecha_fin) ?? 0;
                 const urgente = diasRestantes <= 2;
                 return (
                   <div

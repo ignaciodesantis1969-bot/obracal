@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckSquare, Clock, Calendar, FolderKanban } from 'lucide-react';
+import { aFechaLocal } from '@/utils/fechas';
 
 export default function InicioMiResumen({ tareas = [], planes = [] }) {
   const hoy = new Date();
@@ -8,9 +9,8 @@ export default function InicioMiResumen({ tareas = [], planes = [] }) {
   const tareasPendientes = tareas.filter(t => t.estado !== 'completada').length;
   const tareasHoy = tareas.filter(t => {
     if (!t.fecha_fin || t.estado === 'completada') return false;
-    const f = new Date(t.fecha_fin);
-    f.setHours(0, 0, 0, 0);
-    return f.getTime() === hoy.getTime();
+    const f = aFechaLocal(t.fecha_fin);
+    return f ? f.getTime() === hoy.getTime() : false;
   }).length;
   const planesActivos = planes.filter(p => p.estado === 'activo').length;
 

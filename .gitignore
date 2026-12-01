@@ -11,6 +11,10 @@ node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
+
+# Artefactos de herramientas locales (no deben subirse al repo)
+repomix-output.xml
 
 # Editor directories and files
 .vscode/*

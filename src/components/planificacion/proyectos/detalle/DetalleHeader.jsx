@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ROLES_RESPONSABLES } from '@/lib/planificacionHelpers';
+import { formatearFecha } from '@/utils/fechas';
 
 const ESTADO_STYLES = {
   borrador:   { bg: 'bg-slate-100 text-slate-700 border-slate-200', label: 'Borrador' },
@@ -37,8 +38,8 @@ export default function DetalleHeader({
     return { total, completadas, porcentaje, costoTotal };
   }, [tareas]);
 
-  const fechaInicio = plan.fecha_inicio ? new Date(plan.fecha_inicio + 'T00:00:00').toLocaleDateString('es-AR') : '---';
-  const fechaFin = plan.fecha_fin ? new Date(plan.fecha_fin + 'T00:00:00').toLocaleDateString('es-AR') : '---';
+  const fechaInicio = formatearFecha(plan.fecha_inicio);
+  const fechaFin = formatearFecha(plan.fecha_fin);
 
   // 🔑 Info del responsable
   const responsableNombre = plan.responsable_nombre || '';

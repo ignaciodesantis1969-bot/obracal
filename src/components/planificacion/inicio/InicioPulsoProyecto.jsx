@@ -1,8 +1,12 @@
 import React from 'react';
 import { Activity } from 'lucide-react';
 import EmptyState from '../shared/EmptyState';
+import { aFechaLocal } from '@/utils/fechas';
 
 export default function InicioPulsoProyecto({ tareas = [], planes = [] }) {
+  // Comparamos por día: una tarea que vence HOY todavía no está atrasada.
+  const hoy = aFechaLocal(new Date());
+
   const porEstado = {
     no_iniciado: tareas.filter(t => t.estado === 'no_iniciado').length,
     en_curso: tareas.filter(t => t.estado === 'en_curso').length,
@@ -10,7 +14,8 @@ export default function InicioPulsoProyecto({ tareas = [], planes = [] }) {
     a_tiempo: 0,
     atrasado: tareas.filter(t => {
       if (!t.fecha_fin || t.estado === 'completada') return false;
-      return new Date(t.fecha_fin) < new Date();
+      const f = aFechaLocal(t.fecha_fin);
+      return f && hoy ? f.getTime() < hoy.getTime() : false;
     }).length
   };
 

@@ -1,15 +1,20 @@
 // src/utils/exportUtils.js
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import toast from 'react-hot-toast'; // 🔑 IMPORTAMOS TOAST
 
-export const exportarPresupuestoExcel = (presupuesto, rubrosItems, esVenta = false, coeficiente = 1, notas = {}) => {
+// ═══════════════════════════════════════════════════════════════════════════
+// 🔑 xlsx / jspdf / jspdf-autotable se importan dinámicamente dentro de cada
+// función. Así el bundle de ~860 kB solo se descarga cuando el usuario
+// realmente exporta (antes se cargaba al abrir Presupuestos/Reportes).
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const exportarPresupuestoExcel = async (presupuesto, rubrosItems, esVenta = false, coeficiente = 1, notas = {}) => {
   try {
     if (!rubrosItems || rubrosItems.length === 0) {
       toast.error("No hay ítems disponibles para exportar.");
       return;
     }
+
+    const XLSX = await import('xlsx');
 
     const datosExcel = [];
 
@@ -77,6 +82,11 @@ export const exportarPresupuestoExcel = (presupuesto, rubrosItems, esVenta = fal
 
 export const exportarPresupuestoPDF = async (presupuesto, obra, cliente, rubrosItems, esVenta = false, coeficiente = 1, notas = {}) => {
   try {
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
+
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
     let currentY = 14;

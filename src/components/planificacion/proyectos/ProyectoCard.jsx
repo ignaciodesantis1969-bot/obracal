@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calendar, CheckSquare, Trash2, Edit2, ArrowRight, User } from 'lucide-react';
+import { formatearFecha } from '@/utils/fechas';
 
 const ESTADO_STYLES = {
   borrador:   { bg: 'bg-slate-100 text-slate-700 border-slate-200', label: 'Borrador' },
@@ -17,8 +18,8 @@ export default function ProyectoCard({ plan, onVer, onEditar, onEliminar, tareas
   const tareasCompletadas = tareasDelPlan.filter(t => t.estado === 'completada').length;
   const porcentaje = totalTareas > 0 ? Math.round((tareasCompletadas / totalTareas) * 100) : 0;
 
-  const fechaInicio = plan.fecha_inicio ? new Date(plan.fecha_inicio + 'T00:00:00').toLocaleDateString('es-AR') : '---';
-  const fechaFin = plan.fecha_fin ? new Date(plan.fecha_fin + 'T00:00:00').toLocaleDateString('es-AR') : '---';
+  const fechaInicio = formatearFecha(plan.fecha_inicio);
+  const fechaFin = formatearFecha(plan.fecha_fin);
 
   return (
     <div

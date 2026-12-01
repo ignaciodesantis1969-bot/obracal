@@ -8,7 +8,20 @@ import logoSice from "@/assets/LogoSICESA.jpg";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "@/firebase";
 
-export default function Login({ onLoginSuccess }) {
+const MENSAJES_ERROR_LOGIN = {
+  'auth/invalid-email': 'El correo electrónico no tiene un formato válido.',
+  'auth/user-disabled': 'Esta cuenta fue deshabilitada. Contactá al administrador.',
+  'auth/user-not-found': 'Correo o contraseña incorrectos.',
+  'auth/wrong-password': 'Correo o contraseña incorrectos.',
+  'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+  'auth/too-many-requests': 'Demasiados intentos fallidos. Esperá unos minutos e intentá de nuevo.',
+  'auth/network-request-failed': 'Sin conexión. Revisá tu internet e intentá de nuevo.',
+};
+
+const mensajeErrorLogin = (err) =>
+  MENSAJES_ERROR_LOGIN[err?.code] || 'Correo o contraseña incorrectos.';
+
+export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,14 +38,13 @@ export default function Login({ onLoginSuccess }) {
     setLoading(true);
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      if (onLoginSuccess) {
-        onLoginSuccess(userCredential.user);
-      }
+      // 🔑 No seteamos el usuario acá: App.jsx lo resuelve desde
+      // onAuthStateChanged cuando ya leyó el perfil completo
+      // (rol, firestoreId y activo). Mantenemos el spinner mientras tanto.
+      await signInWithEmailAndPassword(auth, email, password);
     } catch (err) {
       console.error(err);
-      setError("Correo o contraseña incorrectos.");
-    } finally {
+      setError(mensajeErrorLogin(err));
       setLoading(false);
     }
   };

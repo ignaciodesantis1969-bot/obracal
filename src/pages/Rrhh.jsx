@@ -8,6 +8,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '@/firebase'; 
 import { doc, getDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast'; // 🔑 IMPORTAMOS TOAST
+import { formatearFecha } from '@/utils/fechas';
 
 const formatearMoneda = (valor) => {
   const num = Number(valor) || 0;
@@ -2278,7 +2279,7 @@ export default function Rrhh() {
                     const cPresu = c.presupuesto_id || c.Presupuesto_id || '---';
                     const cContrato = c.contrato_mantenimiento_id || c.Contrato_mantenimiento_id || '---';
                     const cTotal = Number(c.total_general || c.Total_general || 0);
-                    const cFecha = c.fecha || c.Fecha ? new Date(c.fecha || c.Fecha).toLocaleDateString('es-AR') : '---';
+                    const cFecha = formatearFecha(c.fecha || c.Fecha);
                     const cObraId = c.obra_id || c.Obra_id || '---';
                     const cEstadoVolcado = String(c.estado_volcado || c.Estado_volcado || 'pendiente').toLowerCase();
                     const cVersion = Number(c.version || c.Version || 0);

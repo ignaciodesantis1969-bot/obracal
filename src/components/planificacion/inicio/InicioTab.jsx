@@ -10,6 +10,7 @@ import InicioListaTareas from './InicioListaTareas';
 import InicioProximasReuniones from './InicioProximasReuniones';
 import Modal from '../shared/Modal';
 import NuevoPlanModal from '../proyectos/NuevoPlanModal';
+import { aFechaLocal } from '@/utils/fechas';
 
 const STORAGE_KEY = 'planificacion_plan_activo_id';
 
@@ -94,9 +95,8 @@ export default function InicioTab() {
     hoy.setHours(0, 0, 0, 0);
     return tareas.filter(t => {
       if (!t.fecha_fin || t.estado === 'completada') return false;
-      const f = new Date(t.fecha_fin);
-      f.setHours(0, 0, 0, 0);
-      return f.getTime() === hoy.getTime();
+      const f = aFechaLocal(t.fecha_fin);
+      return f ? f.getTime() === hoy.getTime() : false;
     });
   }, [tareas]);
 
@@ -107,9 +107,8 @@ export default function InicioTab() {
     fin.setDate(fin.getDate() + 7);
     return tareas.filter(t => {
       if (!t.fecha_fin || t.estado === 'completada') return false;
-      const f = new Date(t.fecha_fin);
-      f.setHours(0, 0, 0, 0);
-      return f.getTime() > hoy.getTime() && f.getTime() <= fin.getTime();
+      const f = aFechaLocal(t.fecha_fin);
+      return f ? f.getTime() > hoy.getTime() && f.getTime() <= fin.getTime() : false;
     });
   }, [tareas]);
 

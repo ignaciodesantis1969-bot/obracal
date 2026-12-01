@@ -1,5 +1,24 @@
 {
   "compilerOptions": {
-    "ignoreDeprecations": "6.0"
-  }
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src", "api", "vite.config.js", "tailwind.config.js", "postcss.config.js"],
+  "exclude": ["node_modules", "dist", "dist-ssr", ".vercel"]
 }

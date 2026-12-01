@@ -129,31 +129,27 @@ export const subirArchivoADrive = async (base64, tabla) => {
 };
 
 export const procesarFacturaConAI = async (base64Data, mimeType) => {
-  try {
-    let idToken = '';
-    if (auth.currentUser) {
-      idToken = await auth.currentUser.getIdToken();
-    }
-
-    const res = await fetch(GOOGLE_SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'procesarFacturaConAI',
-        base64: base64Data,
-        mimeType: mimeType,
-        idToken: idToken
-      })
-    });
-    const textoRespuesta = await res.text();
-    let data;
-    try { data = JSON.parse(textoRespuesta); } catch (parseErr) { data = { success: false, error: "Respuesta no-JSON del servidor." }; }
-
-    if (!data || data.success === false) {
-      throw new Error((data && data.error) || "El OCR no pudo procesar el archivo.");
-    }
-    return data;
-  } catch (err) {
-    throw err;
+  let idToken = '';
+  if (auth.currentUser) {
+    idToken = await auth.currentUser.getIdToken();
   }
+
+  const res = await fetch(GOOGLE_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'procesarFacturaConAI',
+      base64: base64Data,
+      mimeType: mimeType,
+      idToken: idToken
+    })
+  });
+  const textoRespuesta = await res.text();
+  let data;
+  try { data = JSON.parse(textoRespuesta); } catch (parseErr) { data = { success: false, error: "Respuesta no-JSON del servidor." }; }
+
+  if (!data || data.success === false) {
+    throw new Error((data && data.error) || "El OCR no pudo procesar el archivo.");
+  }
+  return data;
 };

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { where, limit } from 'firebase/firestore';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
@@ -5,12 +6,15 @@ import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 const fmt = (n) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n || 0);
 
 export default function TablaComparativaPresupuesto({ presupuestoId, rubros, tareas }) {
-  // 🔑 Hook optimizado: filtramos en el servidor por presupuesto y tipo
-  const { data: facturas = [], loading } = useFirestoreQuery('facturas_compras', [
+  // 🔑 Hook optimizado: filtramos en el servidor por presupuesto y tipo.
+  // useMemo evita re-suscribir el listener en cada render.
+  const facturasConstraints = useMemo(() => [
     where('presupuesto_id', '==', presupuestoId),
     where('tipo', '==', 'compra'),
-    limit(500) 
-  ]);
+    limit(500)
+  ], [presupuestoId]);
+
+  const { data: facturas = [], loading } = useFirestoreQuery('facturas_compras', facturasConstraints);
 
   if (loading) return (
     <div className="flex justify-center py-12">

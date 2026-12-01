@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { where, limit } from 'firebase/firestore';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
 import { Button } from '@/components/ui/button';
@@ -20,15 +20,18 @@ function calcDuracion(insumosConCantidad, cantidadTarea) {
 }
 
 export default function TareaForm({ tarea, onSave, onCancel, saving }) {
-   // 1. Traemos datos optimizados con Firestore (usando los nombres REALES de tus colecciones)
-  const { data: insumos = [] } = useFirestoreQuery('insumos', [
+  // 1. Traemos datos optimizados con Firestore (usando los nombres REALES de tus colecciones)
+  // 🔑 useMemo: las constraints deben ser estables para no re-suscribir el listener.
+  const insumosConstraints = useMemo(() => [
     where('estado', '==', 'activo'),
     limit(500)
-  ]);
-  
-  const { data: templates = [] } = useFirestoreQuery('maestro', [
-    limit(300)
-  ]);
+  ], []);
+
+  const templatesConstraints = useMemo(() => [limit(300)], []);
+
+  const { data: insumos = [] } = useFirestoreQuery('insumos', insumosConstraints);
+
+  const { data: templates = [] } = useFirestoreQuery('maestro', templatesConstraints);
 
   const [templateSearch, setTemplateSearch] = useState('');
   const [insumoSearch, setInsumoSearch] = useState('');

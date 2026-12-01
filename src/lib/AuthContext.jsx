@@ -3,20 +3,81 @@ import React, { createContext, useState } from 'react';
 // Exportamos solo el Context y el Componente Provider
 export const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('gimo_user');
-    return saved ? JSON.parse(saved) : null;
+const PERFIL_KEY = 'gimo_user';
+
+// Solo estos campos se persisten en localStorage. Evitamos guardar el objeto
+// FirebaseUser completo (token/metadata, posibles referencias no serializables).
+const CAMPOS_PERSISTIDOS = [
+  'uid',
+  'email',
+  'nombre',
+  'role',
+  'rol',
+  'firestoreId',
+  'activo',
+  'displayName',
+  'photoURL',
+  'emailVerified',
+];
+
+function extraerPerfilPersistible(userData) {
+  if (!userData || typeof userData !== 'object') return null;
+
+  const perfil = {};
+  CAMPOS_PERSISTIDOS.forEach((campo) => {
+    if (userData[campo] !== undefined) perfil[campo] = userData[campo];
   });
 
+  return Object.keys(perfil).length > 0 ? perfil : null;
+}
+
+// 🔑 Lectura defensiva: si el JSON guardado está corrupto, la app debe seguir
+// funcionando (antes un JSON inválido rompía el render y dejaba pantalla blanca).
+function leerPerfilGuardado() {
+  try {
+    const guardado = localStorage.getItem(PERFIL_KEY);
+    if (!guardado) return null;
+
+    const perfil = JSON.parse(guardado);
+    if (!perfil || typeof perfil !== 'object' || Array.isArray(perfil)) return null;
+
+    return perfil;
+  } catch (error) {
+    console.warn('[AuthContext] El perfil guardado estaba corrupto; se descarta.', error);
+    try {
+      localStorage.removeItem(PERFIL_KEY);
+    } catch {
+      // Si localStorage no está disponible, seguimos sin persistencia.
+    }
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUserState] = useState(leerPerfilGuardado);
+
   const login = (userData) => {
-    setUser(userData);
-    localStorage.setItem('gimo_user', JSON.stringify(userData));
+    setUserState(userData || null);
+
+    try {
+      const perfil = extraerPerfilPersistible(userData);
+      if (perfil) {
+        localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil));
+      } else {
+        localStorage.removeItem(PERFIL_KEY);
+      }
+    } catch (error) {
+      console.warn('[AuthContext] No se pudo persistir el perfil:', error);
+    }
   };
 
   const logout = () => {
-    setUser(null);
-    localStorage.removeItem('gimo_user');
+    setUserState(null);
+    try {
+      localStorage.removeItem(PERFIL_KEY);
+    } catch (error) {
+      console.warn('[AuthContext] No se pudo limpiar el perfil guardado:', error);
+    }
   };
 
   const value = {

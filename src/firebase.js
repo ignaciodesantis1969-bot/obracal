@@ -8,12 +8,14 @@ import {
 } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyD3S4VdxIiFypVHWm1vzLCMu-DAipN29js",
-  authDomain: "gi-mo-sicesa.firebaseapp.com",
-  projectId: "gi-mo-sicesa",
-  storageBucket: "gi-mo-sicesa.firebasestorage.app",
-  messagingSenderId: "690953829177",
-  appId: "1:690953829177:web:ca161bdcc8313b57cf46e8"
+  // 🔑 Se puede sobreescribir por entorno (.env con prefijo VITE_).
+  // Los valores por defecto mantienen la app funcionando tal cual está hoy.
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyD3S4VdxIiFypVHWm1vzLCMu-DAipN29js",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "gi-mo-sicesa.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "gi-mo-sicesa",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "gi-mo-sicesa.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "690953829177",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:690953829177:web:ca161bdcc8313b57cf46e8"
 };
 
 // Inicializar Firebase

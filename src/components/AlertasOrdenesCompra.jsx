@@ -3,16 +3,19 @@ import { where, limit } from 'firebase/firestore';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
 import { Clock, PackageCheck, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { differenceInDays, parseISO } from 'date-fns';
+import { diasHasta } from '@/utils/fechas';
 
 export default function AlertasOrdenesCompra() {
   const [expanded, setExpanded] = useState(true);
 
-  // 1. Traemos SOLO las OC que nos importan (pendientes o aprobadas) y limitamos a 200
-  const { data: ordenes = [], loading } = useFirestoreQuery('OrdenCompra', [
+  // 1. Traemos SOLO las OC que nos importan (pendientes o aprobadas) y limitamos a 200.
+  // 🔑 useMemo: constraints estables → el listener de Firestore no se re-suscribe.
+  const ordenesConstraints = useMemo(() => [
     where('estado', 'in', ['pendiente', 'aprobada']),
     limit(200)
-  ]);
+  ], []);
+
+  const { data: ordenes = [], loading } = useFirestoreQuery('OrdenCompra', ordenesConstraints);
 
   // 2. Procesamos las alertas en memoria (es rápido porque ya filtramos en el server)
   const alertas = useMemo(() => {
@@ -20,14 +23,9 @@ export default function AlertasOrdenesCompra() {
     const hoy = new Date();
 
     return ordenes
-      .filter(oc => oc.fecha_entrega) // Descartamos las que no tienen fecha
-      .map(oc => {
-        // Nota: Si Firebase devuelve un Timestamp, habría que usar oc.fecha_entrega.toDate(). 
-        // Asumimos que es string (ISO) por el parseISO original.
-        const diasRestantes = differenceInDays(parseISO(oc.fecha_entrega), hoy);
-        return { ...oc, diasRestantes };
-      })
-      .filter(oc => oc.diasRestantes <= 7) // Próximas en 7 días o vencidas
+      // Usamos un helper que soporta Timestamp de Firestore, Date y string ISO.
+      .map(oc => ({ ...oc, diasRestantes: diasHasta(oc.fecha_entrega, hoy) }))
+      .filter(oc => oc.diasRestantes !== null && oc.diasRestantes <= 7) // Próximas en 7 días o vencidas
       .sort((a, b) => a.diasRestantes - b.diasRestantes);
   }, [ordenes]);
 

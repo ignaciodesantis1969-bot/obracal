@@ -4,11 +4,11 @@ import 'leaflet/dist/leaflet.css';
 import { Toaster } from 'react-hot-toast';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClientInstance } from '@/lib/query-client';
-import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "./firebase";
+import { BrowserRouter as Router, Route, Routes, Navigate, useLocation } from 'react-router-dom';
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { ShieldOff } from 'lucide-react';
+import { auth, db } from "./firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { db } from "./firebase";
 
 // Layout y Auth
 import Layout from '@/components/Layout';
@@ -20,6 +20,8 @@ import { tienePermiso } from '@/lib/permissions';
 
 // Pages con Lazy Loading
 const Login = lazy(() => import('@/pages/Login'));
+const ForgotPassword = lazy(() => import('@/pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Clientes = lazy(() => import('@/pages/Clientes'));
 const Proveedores = lazy(() => import('@/pages/Proveedores'));
@@ -38,55 +40,107 @@ const Usuarios = lazy(() => import('@/pages/Usuarios'));
 const TareasTemplate = lazy(() => import('@/pages/TareasTemplate'));
 const ContratosMantenimiento = lazy(() => import('@/pages/ContratosMantenimiento'));
 
-// 🔑 Lee el perfil (nombre + rol + firestoreId) desde Firestore.
+// 🔑 Normaliza el campo "activo"/"estado" del perfil a booleano.
+// Devuelve undefined cuando el dato no existe, para NO bloquear cuentas viejas
+// que nunca tuvieron el campo cargado.
+const normalizarActivo = (data) => {
+  const valor = data?.activo ?? data?.Activo ?? data?.estado ?? data?.Estado;
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor === 'boolean') return valor;
+  if (typeof valor === 'number') return valor !== 0;
+
+  const texto = String(valor).trim().toLowerCase();
+  if (['false', '0', 'inactivo', 'inactiva', 'deshabilitado', 'deshabilitada', 'baja', 'no'].includes(texto)) {
+    return false;
+  }
+  if (['true', '1', 'activo', 'activa', 'habilitado', 'habilitada', 'alta', 'si', 'sí'].includes(texto)) {
+    return true;
+  }
+  return undefined;
+};
+
+const perfilDesdeDoc = (docSnapshot) => {
+  const data = docSnapshot.data() || {};
+  return {
+    firestoreId: data?.id !== undefined ? String(data.id) : docSnapshot.id,
+    nombre: data?.nombre || data?.Nombre || null,
+    role: data?.role || data?.rol || null,
+    activo: normalizarActivo(data),
+  };
+};
+
+const buscarPerfilUsuario = async (emailLimpio) => {
+  const ref = collection(db, 'usuarios');
+  const q = query(ref, where('email', '==', emailLimpio));
+  const snapshot = await getDocs(q);
+
+  if (!snapshot.empty) return perfilDesdeDoc(snapshot.docs[0]);
+
+  // Fallback: algunos documentos guardan el email con mayúsculas o espacios y
+  // Firestore no permite búsquedas case-insensitive.
+  const snapshotTodos = await getDocs(ref);
+  const match = snapshotTodos.docs.find(
+    (d) => String(d.data()?.email || '').trim().toLowerCase() === emailLimpio
+  );
+  return match ? perfilDesdeDoc(match) : null;
+};
+
+// Consultas en curso: evita repetir la misma lectura si el listener de auth
+// dispara varias veces seguidas (no cachea resultados viejos).
+const perfilesEnCurso = new Map();
+
+// 🔑 Lee el perfil (nombre + rol + firestoreId + activo) desde Firestore.
 const cargarPerfilUsuario = async (emailFirebase) => {
   try {
     const emailLimpio = String(emailFirebase || '').trim().toLowerCase();
     if (!emailLimpio) return null;
 
-    const ref = collection(db, 'usuarios');
-    const q = query(ref, where('email', '==', emailLimpio));
-    const snapshot = await getDocs(q);
+    if (perfilesEnCurso.has(emailLimpio)) return await perfilesEnCurso.get(emailLimpio);
 
-    if (snapshot.empty) {
-      const snapshotTodos = await getDocs(ref);
-      const match = snapshotTodos.docs.find(d => {
-        const dEmail = String(d.data()?.email || '').trim().toLowerCase();
-        return dEmail === emailLimpio;
-      });
-      if (match) {
-        const data = match.data();
-        return {
-          firestoreId: data?.id !== undefined ? String(data.id) : match.id,
-          nombre: data?.nombre || data?.Nombre || null,
-          role: data?.role || data?.rol || null,
-        };
-      }
-      return null;
+    const promesa = buscarPerfilUsuario(emailLimpio);
+    perfilesEnCurso.set(emailLimpio, promesa);
+    try {
+      return await promesa;
+    } finally {
+      perfilesEnCurso.delete(emailLimpio);
     }
-
-    const doc0 = snapshot.docs[0];
-    const data = doc0.data();
-    return {
-      firestoreId: data?.id !== undefined ? String(data.id) : doc0.id,
-      nombre: data?.nombre || data?.Nombre || null,
-      role: data?.role || data?.rol || null,
-    };
   } catch (error) {
     console.error('[App] Error al leer perfil de Firestore:', error);
     return null;
   }
 };
 
+const FallbackCarga = ({ texto = 'Cargando...' }) => (
+  <div className="min-h-screen bg-[#070e1b] flex items-center justify-center text-white font-medium">
+    {texto}
+  </div>
+);
+
+// 🔑 Rutas públicas: login + recuperación de contraseña.
+// El link que envía Firebase abre /reset-password?oobCode=..., por eso estas
+// rutas deben existir (antes no estaban registradas y se mostraba el login).
+const RutasPublicas = () => (
+  <Suspense fallback={<FallbackCarga texto="Cargando..." />}>
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      {/* Sin sesión, cualquier otra ruta muestra el login (igual que antes). */}
+      <Route path="*" element={<Login />} />
+    </Routes>
+  </Suspense>
+);
+
 const AuthenticatedApp = () => {
   const { user, setUser } = useAuth();
+  const location = useLocation();
   const [loadingSession, setLoadingSession] = useState(true);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         let rolFinal = 'operador';
-        let nombreFinal = firebaseUser.email.split('@')[0];
+        let nombreFinal = String(firebaseUser.email || '').split('@')[0] || 'usuario';
         let firestoreIdFinal = null;
         const emailFirebase = String(firebaseUser.email || '').trim().toLowerCase();
 
@@ -106,7 +160,9 @@ const AuthenticatedApp = () => {
           firestoreId: firestoreIdFinal,
           nombre: nombreFinal,
           role: rolFinal,
-          rol: rolFinal
+          rol: rolFinal,
+          // 🔑 RequirePermiso usa este campo para bloquear cuentas deshabilitadas.
+          activo: perfil ? perfil.activo : undefined,
         });
       } else {
         setUser(null);
@@ -118,18 +174,42 @@ const AuthenticatedApp = () => {
   }, [setUser]);
 
   if (loadingSession) {
-    return (
-      <div className="min-h-screen bg-[#070e1b] flex items-center justify-center text-white font-medium">
-        Cargando sistema GI-MO...
-      </div>
-    );
+    return <FallbackCarga texto="Cargando sistema GI-MO..." />;
   }
 
-  if (!user) {
+  // 🔑 Sin sesión → rutas públicas. Con sesión, el link de reseteo también debe
+  // poder abrirse (el correo suele abrirse en el mismo navegador logueado).
+  const esRutaPublica =
+    location.pathname === '/login' ||
+    location.pathname === '/forgot-password' ||
+    location.pathname === '/reset-password';
+
+  if (!user || location.pathname === '/reset-password') {
+    return <RutasPublicas />;
+  }
+
+  if (esRutaPublica) {
+    return <Navigate to="/" replace />;
+  }
+
+  // 🔑 Bloqueo centralizado: si el perfil de Firestore marca la cuenta como
+  // inactiva, no se renderiza ningún módulo (RequirePermiso además lo valida).
+  if (user.activo === false) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#070e1b] flex items-center justify-center text-white">Cargando login...</div>}>
-        <Login onLoginSuccess={(userData) => setUser(userData)} />
-      </Suspense>
+      <div className="min-h-screen bg-[#070e1b] flex flex-col items-center justify-center gap-3 px-6 text-center">
+        <ShieldOff className="w-14 h-14 text-red-400" />
+        <p className="text-xl font-bold text-white">Cuenta deshabilitada</p>
+        <p className="text-sm text-slate-400 max-w-md">
+          Tu cuenta fue deshabilitada. Contactá al administrador del sistema.
+        </p>
+        <button
+          type="button"
+          onClick={() => signOut(auth)}
+          className="mt-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm cursor-pointer transition-colors"
+        >
+          Cerrar sesión
+        </button>
+      </div>
     );
   }
 

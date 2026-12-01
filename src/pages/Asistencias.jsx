@@ -1,7 +1,6 @@
 // src/pages/Asistencias.jsx
 import { useState, useMemo } from 'react';
 import { Calendar, Clock, MapPin, User, ShieldCheck, X, Download } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
 import toast from 'react-hot-toast'; // 🔑 IMPORTAMOS TOAST
 
@@ -102,7 +101,7 @@ export default function Asistencias() {
   };
 
   // 🔑 FUNCIÓN PARA EXPORTAR A EXCEL MEJORADA
-  const exportarAExcel = () => {
+  const exportarAExcel = async () => {
     if (asistenciasAgrupadas.length === 0) {
       toast.error("No hay datos para exportar con los filtros actuales.");
       return;
@@ -110,6 +109,9 @@ export default function Asistencias() {
     
     const toastId = toast.loading('Generando Excel...');
     try {
+      // 🔑 Carga diferida: xlsx (~600 kB) solo se descarga al exportar.
+      const XLSX = await import('xlsx');
+
       // 1. Preparamos los datos con las columnas que queremos en el Excel
       const datosParaExcel = asistenciasAgrupadas.map(asist => ({
         'Fecha': formatearFechaVisual(asist.fechaDia),

@@ -9,15 +9,22 @@ const fmt = (n) => new Intl.NumberFormat('es-AR', { style: 'currency', currency:
 export default function AlertasPresupuesto() {
   const [expanded, setExpanded] = useState(true);
 
-  // 1. Traemos las colecciones con límites para no colapsar la memoria
-  const { data: rubros = [], loading: loadRubros } = useFirestoreQuery('rubros', [limit(500)]);
-  const { data: tareas = [], loading: loadTareas } = useFirestoreQuery('tareas', [limit(2000)]); 
-  const { data: facturas = [], loading: loadFacturas } = useFirestoreQuery('facturas_compras', [
+  // 1. Traemos las colecciones con límites para no colapsar la memoria.
+  // 🔑 useMemo: constraints estables → el listener de Firestore no se re-suscribe.
+  const rubrosConstraints = useMemo(() => [limit(500)], []);
+  const tareasConstraints = useMemo(() => [limit(2000)], []);
+  const facturasConstraints = useMemo(() => [
     where('tipo', '==', 'compra'),
     limit(1000)
-  ]);
-  const { data: presupuestos = [], loading: loadPresupuestos } = useFirestoreQuery('presupuestos', [limit(500)]);
-  const { data: obras = [], loading: loadObras } = useFirestoreQuery('obras', [limit(200)]);
+  ], []);
+  const presupuestosConstraints = useMemo(() => [limit(500)], []);
+  const obrasConstraints = useMemo(() => [limit(200)], []);
+
+  const { data: rubros = [], loading: loadRubros } = useFirestoreQuery('rubros', rubrosConstraints);
+  const { data: tareas = [], loading: loadTareas } = useFirestoreQuery('tareas', tareasConstraints);
+  const { data: facturas = [], loading: loadFacturas } = useFirestoreQuery('facturas_compras', facturasConstraints);
+  const { data: presupuestos = [], loading: loadPresupuestos } = useFirestoreQuery('presupuestos', presupuestosConstraints);
+  const { data: obras = [], loading: loadObras } = useFirestoreQuery('obras', obrasConstraints);
 
   const isLoading = loadRubros || loadTareas || loadFacturas || loadPresupuestos || loadObras;
 

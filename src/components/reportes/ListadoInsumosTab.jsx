@@ -5,7 +5,6 @@ import { GOOGLE_SCRIPT_URL } from '@/api';
 import { Package, FileText, Filter, ArrowUpDown, FileSpreadsheet } from 'lucide-react';
 import { useObraData } from '../../hooks/useObraData';
 import { auth } from '@/firebase';
-import * as XLSX from 'xlsx';
 
 const ESTADOS_PRESUPUESTO_HABILITADOS = new Set([
   'borrador',
@@ -452,7 +451,7 @@ export default function ListadoInsumosTab({
     }
   };
 
-  const exportarInsumosExcel = () => {
+  const exportarInsumosExcel = async () => {
     if (!presupuestoInsumosSeleccionado) {
       toast.error('Seleccione un presupuesto para exportar insumos.');
       return;
@@ -460,6 +459,8 @@ export default function ListadoInsumosTab({
 
     try {
       const toastId = toast.loading('Generando Excel...');
+      // 🔑 Carga diferida: xlsx (~600 kB) solo se descarga al exportar.
+      const XLSX = await import('xlsx');
 
       const wscols = [
         { wch: 20 },

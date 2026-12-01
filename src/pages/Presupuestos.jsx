@@ -319,7 +319,7 @@ export default function Presupuestos() {
       toast.error('⚠️ Solo los presupuestos APROBADOS pueden marcarse como En Ejecución.');
       return;
     }
-    const nuevoValor = !Boolean(p.en_ejecucion);
+    const nuevoValor = !p.en_ejecucion;
     try {
       const update = { en_ejecucion: nuevoValor };
       if (!nuevoValor && p.finalizado) {
@@ -342,7 +342,7 @@ export default function Presupuestos() {
       toast.error('⚠️ Primero hay que marcar "En Ejecución" para poder marcar "Finalizado".');
       return;
     }
-    const nuevoValor = !Boolean(p.finalizado);
+    const nuevoValor = !p.finalizado;
     try {
       await actualizarDoc('presupuestos', p.id, { finalizado: nuevoValor });
     } catch (err) {

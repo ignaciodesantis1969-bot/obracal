@@ -14,16 +14,20 @@ import { db } from '@/firebase';
  */
 export function useFirestoreCollection(nombreColeccion) {
   const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(nombreColeccion));
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!nombreColeccion) {
       setData([]);
       setLoading(false);
+      setError(null);
       return;
     }
 
+    // Al cambiar de colección limpiamos el estado anterior para no mostrar
+    // datos de otra colección mientras llega el primer snapshot.
+    setData([]);
     setLoading(true);
     setError(null);
 
