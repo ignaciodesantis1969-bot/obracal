@@ -1734,6 +1734,11 @@ function procesarFacturaDesdeWebhook(webhookData) {
         
         if (!resultadoIA.success) {
           Logger.log("❌ Error OCR: " + resultadoIA.error);
+          if (esImagen && /^(image|img)\d+\.(png|jpe?g|webp)$/i.test(nombreAdjunto)) {
+            file.setTrashed(true);
+            Logger.log("Descartando imagen inline ilegible que no parece factura: " + nombreAdjunto);
+            continue;
+          }
           guardarEnFirestore("facturas_compras", {
             archivo_url: file.getUrl(),
             estado_ia: "Error OCR: " + resultadoIA.error,
@@ -1747,6 +1752,17 @@ function procesarFacturaDesdeWebhook(webhookData) {
 
         var d = resultadoIA.data;
         var nFactura = d.n_factura || "A completar";
+        var tieneImportes = (Number(d.total) || 0) > 0 || (Number(d.subtotal) || 0) > 0 ||
+          (Number(d.iva_21) || 0) > 0 || (Number(d.iva_10_5) || 0) > 0 ||
+          (Number(d.persp_iibb_bs_as) || 0) > 0 || (Number(d.persp_iibb_caba) || 0) > 0 ||
+          (Number(d.otros_impuestos) || 0) > 0;
+        var tieneCuitYNumero = String(d.cuit || '').replace(/\D/g, '').length === 11 && /\d{3,}\s*-\s*\d{4,}/.test(String(nFactura));
+        var tieneItems = Array.isArray(d.items) && d.items.some(function(item) { return String(item.descripcion || '').trim().length > 2; });
+        if (esImagen && !tieneImportes && !tieneItems && !tieneCuitYNumero) {
+          file.setTrashed(true);
+          Logger.log("Descartando imagen sin datos suficientes de factura: " + nombreAdjunto);
+          continue;
+        }
         var pv = nFactura.indexOf('-') !== -1 ? nFactura.split('-')[0] : "";
         
         var dataToSave = {

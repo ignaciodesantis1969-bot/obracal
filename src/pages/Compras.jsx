@@ -534,7 +534,8 @@ export default function Compras() {
         const nroFact = buscarValorEnObjeto(f, ['n_factura']);
         const totalFact = buscarValorEnObjeto(f, ['total']);
         const idFact = obtenerIdReal(f);
-        const key = nroFact ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
+        const tieneNumeroFactura = nroFact && !esACompletar(nroFact);
+        const key = tieneNumeroFactura ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
         const existente = unicosMap.get(key);
         const aMillis = (valor) => {
           if (!valor) return 0;
