@@ -444,15 +444,35 @@ export default function Compras() {
 
   const formatearFechaDisplay = useCallback((fechaStr) => {
     if (!fechaStr) return '---';
-    const str = String(fechaStr).split('T')[0];
+    let valorFecha = fechaStr;
+    if (valorFecha && typeof valorFecha.toDate === 'function') valorFecha = valorFecha.toDate();
+    else if (valorFecha && typeof valorFecha === 'object' && (valorFecha.seconds != null || valorFecha._seconds != null)) {
+      valorFecha = new Date(Number(valorFecha.seconds ?? valorFecha._seconds) * 1000);
+    }
+    if (valorFecha instanceof Date) {
+      if (Number.isNaN(valorFecha.getTime())) return '---';
+      return `${String(valorFecha.getDate()).padStart(2, '0')}/${String(valorFecha.getMonth() + 1).padStart(2, '0')}/${valorFecha.getFullYear()}`;
+    }
+    if (typeof valorFecha !== 'string' && typeof valorFecha !== 'number') return '---';
+    const str = String(valorFecha).split('T')[0];
     const partes = str.split('-');
     if (partes.length === 3) return `${partes[2]}/${partes[1]}/${partes[0]}`;
-    return fechaStr;
+    return str;
   }, []);
 
   const formatearFechaParaInput = useCallback((fechaStr) => {
     if (!fechaStr) return '';
-    const str = String(fechaStr).trim().split('T')[0];
+    let valorFecha = fechaStr;
+    if (valorFecha && typeof valorFecha.toDate === 'function') valorFecha = valorFecha.toDate();
+    else if (valorFecha && typeof valorFecha === 'object' && (valorFecha.seconds != null || valorFecha._seconds != null)) {
+      valorFecha = new Date(Number(valorFecha.seconds ?? valorFecha._seconds) * 1000);
+    }
+    if (valorFecha instanceof Date) {
+      if (Number.isNaN(valorFecha.getTime())) return '';
+      return `${valorFecha.getFullYear()}-${String(valorFecha.getMonth() + 1).padStart(2, '0')}-${String(valorFecha.getDate()).padStart(2, '0')}`;
+    }
+    if (typeof valorFecha !== 'string' && typeof valorFecha !== 'number') return '';
+    const str = String(valorFecha).trim().split('T')[0];
     if (str.includes('/')) {
       const partes = str.split('/');
       if (partes.length === 3) return `${partes[2]}-${partes[1].padStart(2, '0')}-${partes[0].padStart(2, '0')}`;
