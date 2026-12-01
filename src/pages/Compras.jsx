@@ -12,7 +12,7 @@ import { collection, getDocs, limit, orderBy, query, startAfter, where } from 'f
 import toast from 'react-hot-toast';
 
 // Servicios
-import { buscarMejorMatch, mapearTipoComprobante, subirArchivoADrive, procesarFacturaConAI } from '@/services/comprasService';
+import { buscarMejorMatch, mapearTipoComprobante, subirArchivoADrive, procesarFacturaConAI, calcularTotalFactura } from '@/services/comprasService';
 
 // Componentes
 import ModalFactura from '@/components/compras/ModalFactura';
@@ -779,6 +779,30 @@ export default function Compras() {
         if (facturaDuplicada) {
           const codigo = facturaDuplicada.codigo ? ` (${facturaDuplicada.codigo})` : '';
           toast.error(`La factura ${formData.n_factura} ya existe para este proveedor${codigo}.`);
+          if (formData.remitente) {
+            try {
+              const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+              const response = await fetch('/api/resend-duplicate-invoice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+                body: JSON.stringify({
+                  to: formData.remitente,
+                  invoiceNumber: formData.n_factura,
+                  supplier: formData.proveedor,
+                  existingCode: facturaDuplicada.codigo || '',
+                  pendingId: editingId || '',
+                  existingId: facturaDuplicada.id || '',
+                  messageId: formData.resend_message_id || formData.email_message_id || formData.message_id || '',
+                }),
+              });
+              const result = await response.json();
+              if (!response.ok || !result.success) throw new Error(result.error || 'No se pudo enviar el aviso por correo.');
+              toast.success('Aviso de factura repetida enviado por correo.');
+            } catch (errorMail) {
+              console.error('Error notificando duplicado por Resend:', errorMail);
+              toast.error('La factura no se guardó, pero no se pudo enviar el aviso por correo.');
+            }
+          }
           setIsSaving(false);
           return;
         }
@@ -838,7 +862,7 @@ export default function Compras() {
       persp_iibb_bs_as: Math.abs(Number(formData.persp_iibb_bs_as) || 0) * factorSigno,
       persp_iibb_caba: Math.abs(Number(formData.persp_iibb_caba) || 0) * factorSigno,
       otros_impuestos: Math.abs(Number(formData.otros_impuestos) || 0) * factorSigno,
-      total: Math.abs(Number(formData.total) || 0) * factorSigno,
+      total: calcularTotalFactura(formData) * factorSigno,
       estado_pago: estadoPagoFinal,
       n_factura: formData.n_factura,
       numero_comp: formData.n_factura,

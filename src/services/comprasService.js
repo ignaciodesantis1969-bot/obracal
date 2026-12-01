@@ -16,6 +16,10 @@ export const normalizarNombre = (str) => {
     .trim();
 };
 
+export const calcularTotalFactura = (factura = {}) =>
+  ['subtotal', 'iva_21', 'iva_10_5', 'persp_iibb_bs_as', 'persp_iibb_caba', 'otros_impuestos']
+    .reduce((total, campo) => total + (Math.abs(Number(factura[campo])) || 0), 0);
+
 export const buscarMejorMatch = (nombreOCR, lista) => {
   if (!nombreOCR || !lista || lista.length === 0) {
     return { mejor: null, candidatos: [], scoreMejor: 0 };

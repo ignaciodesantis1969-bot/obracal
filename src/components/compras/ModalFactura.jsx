@@ -2,6 +2,7 @@
 import React from 'react';
 import { X, AlertCircle, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import BuscadorSelect from '@/components/BuscadorSelect';
+import { calcularTotalFactura } from '@/services/comprasService';
 
 export default function ModalFactura({
   isOpen,
@@ -38,6 +39,7 @@ export default function ModalFactura({
     ? subcuentasDirectasDisponibles
     : subcuentasCorrientesDisponibles;
   const requiereObra = esTipoPresupuestario || esTipoContrato;
+  const totalCalculado = calcularTotalFactura(formData);
   const esNotaCreditoForm =
     String(formData.comprobante_tipo || '').toLowerCase().includes('nota de crédito') ||
     String(formData.comprobante_tipo || '').toLowerCase().includes('nota de credito');
@@ -551,10 +553,9 @@ export default function ModalFactura({
               <input
                 type="number"
                 step="0.01"
-                disabled={isSaving}
-                className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-black text-amber-600 outline-none focus:border-amber-500 disabled:bg-slate-100"
-                value={formData.total}
-                onChange={(e) => setFormData({ ...formData, total: e.target.value })}
+                readOnly
+                className="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-xs font-black text-amber-700 outline-none"
+                value={totalCalculado.toFixed(2)}
               />
             </div>
           </div>

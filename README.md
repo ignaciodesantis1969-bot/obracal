@@ -76,6 +76,16 @@ VITE_FIREBASE_MESSAGING_SENDER_ID
 VITE_FIREBASE_APP_ID
 ```
 
+Para el endpoint que responde por Resend cuando se detecta una factura duplicada,
+configurá también estas variables en Vercel (no llevan prefijo `VITE_`). Mantené
+`RESEND_API_KEY` únicamente en el servidor:
+
+```
+FIREBASE_WEB_API_KEY
+RESEND_API_KEY
+RESEND_FROM_EMAIL
+```
+
 ## Recuperación de contraseña
 
 La app expone estas rutas públicas: `/login`, `/forgot-password` y `/reset-password`
