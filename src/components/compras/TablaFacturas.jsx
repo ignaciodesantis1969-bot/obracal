@@ -1,5 +1,5 @@
 // src/components/compras/TablaFacturas.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { FileText, Paperclip, Edit2, Trash2 } from 'lucide-react';
 
 export default function TablaFacturas({
@@ -14,6 +14,7 @@ export default function TablaFacturas({
   esACompletar,
   obtenerIdReal
 }) {
+  const [scrollTop, setScrollTop] = useState(0);
   if (facturasFiltradas.length === 0) {
     return (
       <div className="p-16 text-center text-slate-400 text-sm flex flex-col items-center justify-center gap-2">
@@ -23,9 +24,22 @@ export default function TablaFacturas({
     );
   }
 
+  const virtualizar = facturasFiltradas.length > 150;
+  const altoFila = 72;
+  const altoVista = 560;
+  const inicio = virtualizar ? Math.max(0, Math.floor(scrollTop / altoFila) - 8) : 0;
+  const fin = virtualizar
+    ? Math.min(facturasFiltradas.length, Math.ceil((scrollTop + altoVista) / altoFila) + 8)
+    : facturasFiltradas.length;
+  const filasVisibles = facturasFiltradas.slice(inicio, fin);
+
   return (
+    <div
+      className={virtualizar ? 'max-h-[70vh] overflow-auto' : 'overflow-x-auto'}
+      onScroll={virtualizar ? (event) => setScrollTop(event.currentTarget.scrollTop) : undefined}
+    >
     <table className="w-full text-left text-xs">
-      <thead>
+      <thead className={virtualizar ? 'sticky top-0 z-10' : ''}>
         <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
           <th className="px-6 py-4">Código</th>
           <th className="px-4 py-4">N° Factura</th>
@@ -40,7 +54,9 @@ export default function TablaFacturas({
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
-        {facturasFiltradas.map((f, index) => {
+        {virtualizar && inicio > 0 && <tr aria-hidden="true"><td colSpan={10} style={{ height: inicio * altoFila, padding: 0, border: 0 }} /></tr>}
+        {filasVisibles.map((f, relativeIndex) => {
+          const index = inicio + relativeIndex;
           const provId = buscarValorEnObjeto(f, ['proveedor_id', 'Proveedor_id', 'PROVEEDOR_ID', 'proveedorid']);
           const prov = proveedores.find(p => String(buscarValorEnObjeto(p, ['id', 'ID'])) === String(provId));
           const totalVal = Number(buscarValorEnObjeto(f, ['total', 'Total', 'TOTAL'])) || 0;
@@ -124,7 +140,9 @@ export default function TablaFacturas({
             </tr>
           );
         })}
+        {virtualizar && fin < facturasFiltradas.length && <tr aria-hidden="true"><td colSpan={10} style={{ height: (facturasFiltradas.length - fin) * altoFila, padding: 0, border: 0 }} /></tr>}
       </tbody>
     </table>
+    </div>
   );
 }
