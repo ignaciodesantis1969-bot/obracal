@@ -189,7 +189,7 @@ export default function Compras() {
     setFacturasHistoricas([]);
     setCargarTodoFacturas(false);
     setCantidadCargadaFacturas(0);
-  }, [filtroFechaDesde, filtroFechaHasta]);
+  }, [filtroFechaDesde, filtroFechaHasta, filtroEstadoPago]);
 
   const handleCargarTodoFacturas = async () => {
     if (cargandoTodoFacturas || cargarTodoFacturas) return;
@@ -205,8 +205,12 @@ export default function Compras() {
         if (ultimoDoc) constraints.push(startAfter(ultimoDoc));
         constraints.push(limit(lote));
         const snapshot = await getDocs(query(collection(db, 'facturas_compras'), ...constraints));
-        todas.push(...snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-        setCantidadCargadaFacturas(todas.length);
+        const documentos = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+        const documentosDelEstado = filtroEstadoPago
+          ? documentos.filter((factura) => String(buscarValorEnObjeto(factura, ['estado_pago']) || 'pendiente').toLowerCase().trim() === filtroEstadoPago.toLowerCase())
+          : documentos;
+        todas.push(...documentosDelEstado);
+        setCantidadCargadaFacturas((cantidad) => cantidad + snapshot.docs.length);
         continuar = snapshot.docs.length === lote;
         ultimoDoc = snapshot.docs.at(-1) || null;
       }
