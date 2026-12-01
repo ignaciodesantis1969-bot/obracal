@@ -33,6 +33,34 @@ const normalizarEstadoPago = (raw) => {
 const esCentroGeneralTipo = (tipo) =>
   tipo === 'Gastos Directos' || tipo === 'Gasto Corriente' || tipo === 'Gasto Extra';
 
+const normalizarTextoFactura = (valor) => String(valor || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]/g, '');
+
+const obtenerIdentificadorComprobante = (factura) => {
+  const nroOriginal = String(factura?.n_factura || factura?.numero_comp || '').trim();
+  const partes = nroOriginal.split(/[-/]/).map((parte) => parte.replace(/\D/g, '')).filter(Boolean);
+  let puntoVenta = String(factura?.punto_venta || '').replace(/\D/g, '');
+  let numero = '';
+
+  if (partes.length >= 2) {
+    puntoVenta = puntoVenta || partes[0];
+    numero = partes.slice(1).join('');
+  } else {
+    numero = nroOriginal.replace(/\D/g, '');
+    if (!puntoVenta && numero.length >= 10) {
+      puntoVenta = numero.slice(0, 4);
+      numero = numero.slice(4);
+    }
+  }
+
+  const pvNormalizado = puntoVenta ? puntoVenta.padStart(4, '0') : '';
+  const numeroNormalizado = numero.replace(/^0+/, '') || (numero ? '0' : '');
+  return `${normalizarTextoFactura(factura?.comprobante_tipo)}|${pvNormalizado}|${numeroNormalizado}`;
+};
+
 export default function Compras() {
   const { data: ordenesCompra } = useFirestoreCollection('ordenes_compra');
   const { data: proveedores } = useFirestoreCollection('proveedores');
@@ -200,8 +228,15 @@ export default function Compras() {
       let ultimoDoc = null;
       let continuar = true;
 
+      // Cuando el filtro es solo por estado, pedimos ese subconjunto a Firestore
+      // para no descargar y procesar toda la colección en el navegador.
+      const filtrarEstadoEnFirestore = filtroEstadoPago.toLowerCase() === 'a asignar' && !filtroFechaDesde && !filtroFechaHasta;
+      const constraintsBaseCarga = filtrarEstadoEnFirestore
+        ? [where('estado_pago', '==', filtroEstadoPago)]
+        : [...facturasBaseConstraints];
+
       while (continuar) {
-        const constraints = [...facturasBaseConstraints];
+        const constraints = [...constraintsBaseCarga];
         if (ultimoDoc) constraints.push(startAfter(ultimoDoc));
         constraints.push(limit(lote));
         const snapshot = await getDocs(query(collection(db, 'facturas_compras'), ...constraints));
@@ -215,6 +250,9 @@ export default function Compras() {
         ultimoDoc = snapshot.docs.at(-1) || null;
       }
 
+      if (filtrarEstadoEnFirestore) {
+        todas.sort((a, b) => String(buscarValorEnObjeto(b, ['fecha']) || '').localeCompare(String(buscarValorEnObjeto(a, ['fecha']) || '')));
+      }
       setFacturasHistoricas(todas);
       setCargarTodoFacturas(true);
     } catch (error) {
@@ -705,14 +743,52 @@ export default function Compras() {
     setIsAsignandoFactura(true);
   };
 
+  const buscarFacturaDuplicada = async () => {
+    if (!formData.proveedor_id || !formData.n_factura) return null;
+
+    const snapshot = await getDocs(query(
+      collection(db, 'facturas_compras'),
+      where('proveedor_id', '==', formData.proveedor_id)
+    ));
+    const claveNueva = obtenerIdentificadorComprobante(formData);
+    const duplicada = snapshot.docs.find((doc) => {
+      if (String(doc.id) === String(editingId || '')) return false;
+      const factura = { id: doc.id, ...doc.data() };
+      const identidadExistente = obtenerIdentificadorComprobante({
+        comprobante_tipo: buscarValorEnObjeto(factura, ['comprobante_tipo', 'tipo_comprobante']),
+        punto_venta: buscarValorEnObjeto(factura, ['punto_venta', 'puntoVenta']),
+        n_factura: buscarValorEnObjeto(factura, ['n_factura', 'numero_comp', 'numero_factura']),
+      });
+      return identidadExistente === claveNueva;
+    });
+
+    return duplicada ? { id: duplicada.id, ...duplicada.data() } : null;
+  };
+
   const handleGuardarFactura = async (e) => {
     e.preventDefault();
     if (isSaving) return;
 
-    if (!editingId && formData.n_factura) {
-      const limpiarNro = (nro) => String(nro || '').replace(/\D/g, '').replace(/^0+/, '') || '0';
-      const facturaExistente = facturasRender.find((f) => limpiarNro(f.n_factura) === limpiarNro(formData.n_factura));
-      if (facturaExistente) return toast.error(`⚠️ La factura N° ${formData.n_factura} ya existe.`);
+    // Las facturas recibidas como "A asignar" se verifican recién aquí,
+    // después de confirmar proveedor y datos del comprobante.
+    const verificarDuplicado = Boolean(formData.proveedor_id && formData.n_factura && (!editingId || isAsignandoFactura));
+    if (verificarDuplicado) {
+      setIsSaving(true);
+      try {
+        const facturaDuplicada = await buscarFacturaDuplicada();
+        if (facturaDuplicada) {
+          const codigo = facturaDuplicada.codigo ? ` (${facturaDuplicada.codigo})` : '';
+          toast.error(`La factura ${formData.n_factura} ya existe para este proveedor${codigo}.`);
+          setIsSaving(false);
+          return;
+        }
+      } catch (error) {
+        console.error('Error verificando duplicado de factura:', error);
+        toast.error('No se pudo verificar si la factura ya existe. No se guardó.');
+        setIsSaving(false);
+        return;
+      }
+      setIsSaving(false);
     }
 
     const facturaOriginal = editingId
