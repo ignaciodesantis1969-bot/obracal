@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { auth } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Upload, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import toast from 'react-hot-toast';
 
 const APPS_SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL;
 

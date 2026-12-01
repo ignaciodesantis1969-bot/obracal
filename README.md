@@ -124,6 +124,32 @@ npm run test:watch # modo watch
   de exportación (`src/utils/exportUtils.js`, `Asistencias.jsx`, `ListadoInsumosTab.jsx`):
   el chunk de ~1 MB solo se descarga cuando el usuario exporta.
 
+## Seguridad de dependencias
+
+Se eliminaron las dependencias que **no tenían ningún import** en el proyecto:
+`three`, `framer-motion`, `@hello-pangea/dnd`, `lodash`, `moment`, `canvas-confetti`,
+`react-quill`, `@stripe/stripe-js`, `@stripe/react-stripe-js`, `zod`, `@hookform/resolvers`,
+`html2canvas`, `react-markdown`, `sonner` y `next-themes`.
+
+- `html2canvas` se sigue usando en `ContratosMantenimiento`, pero se carga **por CDN**
+  (`window.html2canvas`), no como módulo.
+- `firebase-admin` pasó a **devDependency**: solo lo usa `migrar-firestore.js` (script
+  local), no la app ni la API de Vercel.
+- `sonner`/`next-themes` se quitaron: los dos componentes que los usaban
+  (`FacturaUploadReader`, `RubroTareaSection`) ahora usan `react-hot-toast`, igual que el
+  resto de la aplicación (antes sus notificaciones no se mostraban porque no había
+  `<Toaster>` de sonner montado).
+
+### Vulnerabilidades conocidas sin parche
+
+- **`xlsx`** (SheetJS): prototype pollution y ReDoS, sin versión parcheada publicada en
+  npm. Solo se usa en el cliente para **exportar** datos propios a Excel (import dinámico),
+  por lo que el impacto es acotado. Si se quiere eliminar el riesgo: evaluar un fork
+  mantenido o la distribución oficial de SheetJS.
+- **`@grpc/grpc-js`** (transitiva de `firebase-admin` → `google-gax`): afecta a
+  herramientas de servidor/scripts, no al bundle del navegador. El parche requiere bajar a
+  `firebase@9.14` (breaking), por eso se mantiene.
+
 ## Deploy
 
 El proyecto está preparado para **Vercel** (`vercel.json` reescribe las rutas de la SPA a

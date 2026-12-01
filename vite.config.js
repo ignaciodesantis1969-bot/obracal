@@ -17,13 +17,18 @@ const FAMILIAS_VENDOR = [
   ['vendor-charts-maps', [
     'recharts', 'victory-vendor', 'd3*', 'leaflet', 'react-leaflet', '@react-google-maps*',
   ]],
-  ['vendor-docs', ['xlsx', 'jspdf', 'jspdf-autotable', 'html2canvas']],
-  ['vendor-three', ['three']],
-  ['vendor-motion', ['framer-motion', '@hello-pangea*', 'embla-carousel*', 'canvas-confetti']],
+  ['vendor-docs', [
+    'xlsx', 'jspdf', 'jspdf-autotable',
+    // Dependencias de jspdf/xlsx: si quedan en el chunk "vendor" del entry, se
+    // descargan siempre aunque el usuario nunca exporte.
+    'dompurify', 'canvg', 'rgbcolor', 'stackblur-canvas', 'fast-png', 'fflate',
+    'pako', 'cfb', 'ssf', 'crc-32', 'adler-32', 'wmf', 'atob',
+  ]],
+  ['vendor-carousel', ['embla-carousel*']],
   ['vendor-icons', ['lucide-react']],
   ['vendor-date', ['date-fns']],
   ['vendor-query', ['@tanstack*']],
-  ['vendor-forms', ['react-hook-form', '@hookform*', 'zod']],
+  ['vendor-forms', ['react-hook-form', '@hookform*']],
   // ⚠️ @radix-ui y sus dependencias se dejan en el chunk "vendor" a propósito:
   // separarlas genera un ciclo vendor -> vendor-ui -> vendor con Rollup.
 ];
