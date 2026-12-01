@@ -1,19 +1,31 @@
 version: 2
 
 updates:
-  # Mantiene al día las dependencias de npm (agrupadas en un PR semanal).
+  # Mantiene al día las dependencias de npm.
+  #
+  # IMPORTANTE: no se abren PRs automáticos de versiones MAYORES. Un salto de
+  # major (React 18→19, Vite 6→8, Tailwind 3→4, ESLint 9→10, etc.) requiere
+  # migración y pruebas, así que se encara a mano. Solo se agrupan minor/patch.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
-      dependencias:
+      dependencias-menores-y-parches:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # Mantiene al día las acciones usadas por el workflow de CI.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+
