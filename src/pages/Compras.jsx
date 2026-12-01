@@ -66,6 +66,8 @@ export default function Compras() {
   const [deletedFacturas, setDeletedFacturas] = useState([]);
   const [optimisticOcs, setOptimisticOcs] = useState([]);
   const [deletedOcs, setDeletedOcs] = useState([]);
+  const [facturasFiltradas, setFacturasFiltradas] = useState([]);
+  const [filtrandoFacturas, setFiltrandoFacturas] = useState(false);
 
   // Lote específico para envío al contador desde Estado de Cuenta de Centros Generales
   const [loteContadorPersonalizado, setLoteContadorPersonalizado] = useState(null);
@@ -432,45 +434,59 @@ export default function Compras() {
     return `OC-${String(maxNum + 1).padStart(4, '0')}`;
   };
 
-  const facturasFiltradas = useMemo(() => {
-    const filtradas = facturasRender.filter((f) => {
-      const provId = buscarValorEnObjeto(f, ['proveedor_id']);
-      const matchProv = !filtroProveedor || String(provId) === String(filtroProveedor);
-      const fFecha = buscarValorEnObjeto(f, ['fecha']);
-      let matchFecha = true;
-      if (filtroFechaDesde && fFecha && fFecha < filtroFechaDesde) matchFecha = false;
-      if (filtroFechaHasta && fFecha && fFecha > filtroFechaHasta) matchFecha = false;
-      let matchDoc = true;
-      if (filtroDocumento) {
-        if (filtroDocumento.startsWith('PRES-')) {
-          matchDoc = String(buscarValorEnObjeto(f, ['presupuesto_id'])).trim() === String(filtroDocumento.replace('PRES-', '')).trim();
-        } else if (filtroDocumento.startsWith('CONT-')) {
-          matchDoc = String(buscarValorEnObjeto(f, ['contrato_id'])).trim() === String(filtroDocumento.replace('CONT-', '')).trim();
-        }
-      }
-      let matchPago = true;
-      if (filtroEstadoPago) {
-        matchPago = String(buscarValorEnObjeto(f, ['estado_pago']) || 'pendiente').toLowerCase().trim() === filtroEstadoPago.toLowerCase();
-      }
-      return matchProv && matchFecha && matchDoc && matchPago;
-    });
-
+  useEffect(() => {
+    let cancelado = false;
+    let temporizador;
     const unicosMap = new Map();
-    filtradas.forEach((f, idx) => {
-      const nroFact = buscarValorEnObjeto(f, ['n_factura']);
-      const totalFact = buscarValorEnObjeto(f, ['total']);
-      const idFact = obtenerIdReal(f);
-      const key = nroFact ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
-      if (!unicosMap.has(key)) {
-        unicosMap.set(key, f);
-      } else {
-        const ext = unicosMap.get(key);
-        if (new Date(f._actualizadoEn || f._creadoEn || 0).getTime() > new Date(ext._actualizadoEn || ext._creadoEn || 0).getTime()) {
+    const tamanoBloque = 300;
+    const pagoFiltro = filtroEstadoPago.toLowerCase();
+    const idDocumento = filtroDocumento.startsWith('PRES-')
+      ? ['presupuesto_id', filtroDocumento.replace('PRES-', '').trim()]
+      : filtroDocumento.startsWith('CONT-')
+        ? ['contrato_id', filtroDocumento.replace('CONT-', '').trim()]
+        : null;
+
+    setFiltrandoFacturas(true);
+
+    const procesarBloque = (inicio) => {
+      if (cancelado) return;
+      const fin = Math.min(inicio + tamanoBloque, facturasRender.length);
+
+      for (let idx = inicio; idx < fin; idx += 1) {
+        const f = facturasRender[idx];
+        const provId = buscarValorEnObjeto(f, ['proveedor_id']);
+        if (filtroProveedor && String(provId) !== String(filtroProveedor)) continue;
+
+        const fFecha = buscarValorEnObjeto(f, ['fecha']);
+        if (filtroFechaDesde && fFecha && fFecha < filtroFechaDesde) continue;
+        if (filtroFechaHasta && fFecha && fFecha > filtroFechaHasta) continue;
+
+        if (idDocumento && String(buscarValorEnObjeto(f, [idDocumento[0]])).trim() !== idDocumento[1]) continue;
+        if (pagoFiltro && String(buscarValorEnObjeto(f, ['estado_pago']) || 'pendiente').toLowerCase().trim() !== pagoFiltro) continue;
+
+        const nroFact = buscarValorEnObjeto(f, ['n_factura']);
+        const totalFact = buscarValorEnObjeto(f, ['total']);
+        const idFact = obtenerIdReal(f);
+        const key = nroFact ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
+        const existente = unicosMap.get(key);
+        if (!existente || new Date(f._actualizadoEn || f._creadoEn || 0).getTime() > new Date(existente._actualizadoEn || existente._creadoEn || 0).getTime()) {
           unicosMap.set(key, f);
         }
       }
-    });
-    return Array.from(unicosMap.values());
+
+      if (fin < facturasRender.length) {
+        temporizador = setTimeout(() => procesarBloque(fin), 0);
+      } else if (!cancelado) {
+        setFacturasFiltradas(Array.from(unicosMap.values()));
+        setFiltrandoFacturas(false);
+      }
+    };
+
+    temporizador = setTimeout(() => procesarBloque(0), 0);
+    return () => {
+      cancelado = true;
+      clearTimeout(temporizador);
+    };
   }, [facturasRender, filtroProveedor, filtroFechaDesde, filtroFechaHasta, filtroDocumento, filtroEstadoPago, buscarValorEnObjeto, obtenerIdReal]);
 
   const ordenesFiltradas = useMemo(() => {
@@ -1330,6 +1346,7 @@ export default function Compras() {
           <div className="p-3 bg-slate-100 border-b text-[11px] text-slate-600 flex flex-wrap justify-between items-center gap-2">
             <span>
               Total: <b>{facturasRender.length}</b> | Filtradas: <b>{facturasFiltradas.length}</b>
+              {filtrandoFacturas && <span className="ml-2 text-amber-700">Aplicando filtros...</span>}
             </span>
             {!cargarTodoFacturas && (facturas || []).length >= topeActualFacturas && (
               <button

@@ -27,7 +27,10 @@ export default function TablaFacturas({
   const virtualizar = facturasFiltradas.length > 150;
   const altoFila = 72;
   const altoVista = 560;
-  const inicio = virtualizar ? Math.max(0, Math.floor(scrollTop / altoFila) - 8) : 0;
+  const filasVirtuales = Math.ceil(altoVista / altoFila) + 16;
+  const inicio = virtualizar
+    ? Math.min(Math.max(0, Math.floor(scrollTop / altoFila) - 8), Math.max(0, facturasFiltradas.length - filasVirtuales))
+    : 0;
   const fin = virtualizar
     ? Math.min(facturasFiltradas.length, Math.ceil((scrollTop + altoVista) / altoFila) + 8)
     : facturasFiltradas.length;
