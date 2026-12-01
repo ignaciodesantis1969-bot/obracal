@@ -549,7 +549,7 @@ export default function ModalFactura({
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Total ($)</label>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Total calculado ($)</label>
               <input
                 type="number"
                 step="0.01"

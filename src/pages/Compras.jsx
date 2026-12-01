@@ -12,7 +12,7 @@ import { collection, getDocs, limit, orderBy, query, startAfter, where } from 'f
 import toast from 'react-hot-toast';
 
 // Servicios
-import { buscarMejorMatch, mapearTipoComprobante, subirArchivoADrive, procesarFacturaConAI, calcularTotalFactura } from '@/services/comprasService';
+import { buscarMejorMatch, mapearTipoComprobante, subirArchivoADrive, procesarFacturaConAI, calcularTotalFactura, parseImporteFactura } from '@/services/comprasService';
 
 // Componentes
 import ModalFactura from '@/components/compras/ModalFactura';
@@ -617,15 +617,15 @@ export default function Compras() {
             fecha: (data && formatearFechaParaInput(data.fecha)) || prev.fecha,
             vencimiento: (data && formatearFechaParaInput(data.vencimiento)) || prev.vencimiento,
             estado_pago: 'pendiente',
-            subtotal: Math.abs(Number(data && data.subtotal) || prev.subtotal),
-            iva_21: Math.abs(Number(data && data.iva_21) || prev.iva_21),
-            iva_10_5: Math.abs(Number(data && data.iva_10_5) || prev.iva_10_5),
+            subtotal: data?.subtotal != null ? Math.abs(parseImporteFactura(data.subtotal)) : prev.subtotal,
+            iva_21: data?.iva_21 != null ? Math.abs(parseImporteFactura(data.iva_21)) : prev.iva_21,
+            iva_10_5: data?.iva_10_5 != null ? Math.abs(parseImporteFactura(data.iva_10_5)) : prev.iva_10_5,
             persp_iibb_bs_as: Math.abs(
-              Number(data && (data.persp_iibb_bs_as || data.percepcion_iibb || data.iibb_bs_as)) || prev.persp_iibb_bs_as
+              parseImporteFactura(data?.persp_iibb_bs_as ?? data?.percepcion_iibb ?? data?.iibb_bs_as) || prev.persp_iibb_bs_as
             ),
-            persp_iibb_caba: Math.abs(Number(data && (data.persp_iibb_caba || data.percepcion_iibb_caba)) || prev.persp_iibb_caba),
-            otros_impuestos: Math.abs(Number(data && data.otros_impuestos) || prev.otros_impuestos),
-            total: Math.abs(Number(data && data.total) || prev.total),
+            persp_iibb_caba: parseImporteFactura(data?.persp_iibb_caba ?? data?.percepcion_iibb_caba) || prev.persp_iibb_caba,
+            otros_impuestos: data?.otros_impuestos != null ? Math.abs(parseImporteFactura(data.otros_impuestos)) : prev.otros_impuestos,
+            total: data?.total != null ? Math.abs(parseImporteFactura(data.total)) : prev.total,
             archivo_url: base64Data,
             comprobante_anula: comprobanteAnulaDetectado || prev.comprobante_anula,
           }));
@@ -746,12 +746,25 @@ export default function Compras() {
   const buscarFacturaDuplicada = async () => {
     if (!formData.proveedor_id || !formData.n_factura) return null;
 
-    const snapshot = await getDocs(query(
+    const proveedorSeleccionado = proveedores.find((proveedor) =>
+      String(buscarValorEnObjeto(proveedor, ['id', 'ID', 'Id'])) === String(formData.proveedor_id)
+    );
+    const cuitProveedor = String(buscarValorEnObjeto(proveedorSeleccionado, ['cuit', 'CUIT']) || '').trim();
+    const cuitDigitos = cuitProveedor.replace(/\D/g, '');
+    const consultas = [getDocs(query(
       collection(db, 'facturas_compras'),
       where('proveedor_id', '==', formData.proveedor_id)
-    ));
+    ))];
+    if (formData.proveedor) {
+      consultas.push(getDocs(query(collection(db, 'facturas_compras'), where('proveedor', '==', formData.proveedor))));
+    }
+    for (const cuit of new Set([cuitProveedor, cuitDigitos].filter(Boolean))) {
+      consultas.push(getDocs(query(collection(db, 'facturas_compras'), where('cuit', '==', cuit))));
+    }
+    const snapshots = await Promise.all(consultas);
+    const docs = new Map(snapshots.flatMap((snapshot) => snapshot.docs).map((doc) => [doc.id, doc]));
     const claveNueva = obtenerIdentificadorComprobante(formData);
-    const duplicada = snapshot.docs.find((doc) => {
+    const duplicada = [...docs.values()].find((doc) => {
       if (String(doc.id) === String(editingId || '')) return false;
       const factura = { id: doc.id, ...doc.data() };
       const identidadExistente = obtenerIdentificadorComprobante({
@@ -824,6 +837,10 @@ export default function Compras() {
         .toLowerCase() === 'a asignar';
 
     const codigoFinal = editingId ? formData.codigo || generarSiguienteCodigoFactura() : generarSiguienteCodigoFactura();
+    const proveedorSeleccionado = proveedores.find((proveedor) =>
+      String(buscarValorEnObjeto(proveedor, ['id', 'ID', 'Id'])) === String(formData.proveedor_id)
+    );
+    const cuitProveedor = buscarValorEnObjeto(proveedorSeleccionado, ['cuit', 'CUIT']) || formData.cuit || '';
     const esNotaCredito =
       String(formData.comprobante_tipo || '')
         .toLowerCase()
@@ -868,6 +885,7 @@ export default function Compras() {
       numero_comp: formData.n_factura,
       proveedor_id: formData.proveedor_id,
       proveedor: formData.proveedor,
+      cuit: cuitProveedor,
       obra_id: esPresupuestario || esContrato ? formData.obra_id : '',
       presupuesto_id: esPresupuestario ? formData.presupuesto_id : '',
       contrato_id: esContrato ? formData.contrato_id : '',

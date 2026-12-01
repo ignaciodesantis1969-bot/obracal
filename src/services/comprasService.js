@@ -16,9 +16,33 @@ export const normalizarNombre = (str) => {
     .trim();
 };
 
+export const parseImporteFactura = (valor) => {
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0;
+  let texto = String(valor ?? '').trim().replace(/[^\d.,-]/g, '');
+  if (!texto) return 0;
+
+  const ultimaComa = texto.lastIndexOf(',');
+  const ultimoPunto = texto.lastIndexOf('.');
+  if (ultimaComa >= 0 && ultimoPunto >= 0) {
+    texto = ultimaComa > ultimoPunto
+      ? texto.replace(/\./g, '').replace(',', '.')
+      : texto.replace(/,/g, '');
+  } else if (ultimaComa >= 0) {
+    const decimales = texto.length - ultimaComa - 1;
+    texto = decimales > 0 && decimales <= 2
+      ? texto.replace(/\./g, '').replace(',', '.')
+      : texto.replace(/,/g, '');
+  } else if (ultimoPunto >= 0 && texto.length - ultimoPunto - 1 === 3) {
+    texto = texto.replace(/\./g, '');
+  }
+
+  const importe = Number(texto);
+  return Number.isFinite(importe) ? importe : 0;
+};
+
 export const calcularTotalFactura = (factura = {}) =>
   ['subtotal', 'iva_21', 'iva_10_5', 'persp_iibb_bs_as', 'persp_iibb_caba', 'otros_impuestos']
-    .reduce((total, campo) => total + (Math.abs(Number(factura[campo])) || 0), 0);
+    .reduce((total, campo) => total + Math.abs(parseImporteFactura(factura[campo])), 0);
 
 export const buscarMejorMatch = (nombreOCR, lista) => {
   if (!nombreOCR || !lista || lista.length === 0) {
