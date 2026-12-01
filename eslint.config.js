@@ -87,7 +87,6 @@ export default [
       'migrar-firestore.js',
       'vite.config.js',
       'tailwind.config.js',
-      'postcss.config.js',
     ],
     languageOptions: {
       globals: {
