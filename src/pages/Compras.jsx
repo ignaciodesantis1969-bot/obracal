@@ -225,29 +225,34 @@ export default function Compras() {
     try {
       const lote = 500;
       const todas = [];
-      let ultimoDoc = null;
-      let continuar = true;
 
       // Cuando el filtro es solo por estado, pedimos ese subconjunto a Firestore
       // para no descargar y procesar toda la colección en el navegador.
       const filtrarEstadoEnFirestore = filtroEstadoPago.toLowerCase() === 'a asignar' && !filtroFechaDesde && !filtroFechaHasta;
-      const constraintsBaseCarga = filtrarEstadoEnFirestore
-        ? [where('estado_pago', 'in', ['a asignar', 'A asignar'])]
-        : [...facturasBaseConstraints];
+      const valoresEstado = filtrarEstadoEnFirestore
+        ? ['a asignar', 'A asignar']
+        : [null];
 
-      while (continuar) {
-        const constraints = [...constraintsBaseCarga];
-        if (ultimoDoc) constraints.push(startAfter(ultimoDoc));
-        constraints.push(limit(lote));
-        const snapshot = await getDocs(query(collection(db, 'facturas_compras'), ...constraints));
-        const documentos = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        const documentosDelEstado = filtroEstadoPago
-          ? documentos.filter((factura) => String(buscarValorEnObjeto(factura, ['estado_pago']) || 'pendiente').toLowerCase().trim() === filtroEstadoPago.toLowerCase())
-          : documentos;
-        todas.push(...documentosDelEstado);
-        setCantidadCargadaFacturas((cantidad) => cantidad + snapshot.docs.length);
-        continuar = snapshot.docs.length === lote;
-        ultimoDoc = snapshot.docs.at(-1) || null;
+      for (const valorEstado of valoresEstado) {
+        let ultimoDoc = null;
+        let continuar = true;
+
+        while (continuar) {
+          const constraints = valorEstado
+            ? [where('estado_pago', '==', valorEstado)]
+            : [...facturasBaseConstraints];
+          if (ultimoDoc) constraints.push(startAfter(ultimoDoc));
+          constraints.push(limit(lote));
+          const snapshot = await getDocs(query(collection(db, 'facturas_compras'), ...constraints));
+          const documentos = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+          const documentosDelEstado = filtroEstadoPago
+            ? documentos.filter((factura) => String(buscarValorEnObjeto(factura, ['estado_pago']) || 'pendiente').toLowerCase().trim() === filtroEstadoPago.toLowerCase())
+            : documentos;
+          todas.push(...documentosDelEstado);
+          setCantidadCargadaFacturas((cantidad) => cantidad + snapshot.docs.length);
+          continuar = snapshot.docs.length === lote;
+          ultimoDoc = snapshot.docs.at(-1) || null;
+        }
       }
 
       if (filtrarEstadoEnFirestore) {
