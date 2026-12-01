@@ -1,0 +1,19 @@
+version: 2
+
+updates:
+  # Mantiene al día las dependencias de npm (agrupadas en un PR semanal).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dependencias:
+        patterns:
+          - "*"
+
+  # Mantiene al día las acciones usadas por el workflow de CI.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

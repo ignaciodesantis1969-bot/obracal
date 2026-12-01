@@ -95,6 +95,20 @@ mostrar el formulario, así que un link vencido muestra un mensaje claro en luga
 dejar cargar una contraseña inútil. El dominio debe figurar en
 **Authentication → Settings → Authorized domains**.
 
+## Integración continua (CI)
+
+`.github/workflows/ci.yml` corre en cada **push a `main`** y en cada **pull request**:
+
+```
+npm ci → npm run lint → npm test → npm run typecheck → npm run build
+```
+
+Si alguno falla, el commit queda marcado en rojo en GitHub. El workflow se puede
+ejecutar a mano desde **Actions → CI → Run workflow** (`workflow_dispatch`).
+
+`.github/dependabot.yml` abre un PR semanal con las actualizaciones de npm (agrupadas)
+y uno mensual para las acciones del propio workflow.
+
 ## Tests
 
 Los helpers puros tienen tests unitarios con **Vitest**:
