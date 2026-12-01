@@ -45,6 +45,8 @@ export default function Compras() {
 
   const [activeTab, setActiveTab] = useState('facturas');
   const [cargarTodoFacturas, setCargarTodoFacturas] = useState(false);
+  const [paginaFacturas, setPaginaFacturas] = useState(0);
+  const facturasPorPagina = 100;
 
   // 🔑 FILTROS INDEPENDIENTES PARA FACTURAS
   const [filtroProveedor, setFiltroProveedor] = useState('');
@@ -434,6 +436,13 @@ export default function Compras() {
     });
     return Array.from(unicosMap.values());
   }, [facturasRender, filtroProveedor, filtroFechaDesde, filtroFechaHasta, filtroDocumento, filtroEstadoPago, buscarValorEnObjeto, obtenerIdReal]);
+
+  const paginasTotalesFacturas = Math.max(1, Math.ceil(facturasFiltradas.length / facturasPorPagina));
+  const paginaFacturasVisible = Math.min(paginaFacturas, paginasTotalesFacturas - 1);
+  const facturasPagina = useMemo(
+    () => facturasFiltradas.slice(paginaFacturasVisible * facturasPorPagina, (paginaFacturasVisible + 1) * facturasPorPagina),
+    [facturasFiltradas, paginaFacturasVisible]
+  );
 
   const ordenesFiltradas = useMemo(() => {
     return ordenesRender.filter((oc) => {
@@ -1293,6 +1302,27 @@ export default function Compras() {
             <span>
               Total: <b>{facturasRender.length}</b> | Filtradas: <b>{facturasFiltradas.length}</b>
             </span>
+            {facturasFiltradas.length > facturasPorPagina && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPaginaFacturas(Math.max(0, paginaFacturasVisible - 1))}
+                  disabled={paginaFacturasVisible === 0}
+                  className="px-3 py-1 bg-white border border-slate-300 text-slate-700 rounded-lg font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Anterior
+                </button>
+                <span className="font-semibold">Página {paginaFacturasVisible + 1} de {paginasTotalesFacturas}</span>
+                <button
+                  type="button"
+                  onClick={() => setPaginaFacturas(Math.min(paginasTotalesFacturas - 1, paginaFacturasVisible + 1))}
+                  disabled={paginaFacturasVisible >= paginasTotalesFacturas - 1}
+                  className="px-3 py-1 bg-white border border-slate-300 text-slate-700 rounded-lg font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Siguiente
+                </button>
+              </div>
+            )}
             {!cargarTodoFacturas && (facturas || []).length >= topeActualFacturas && (
               <button
                 type="button"
@@ -1305,7 +1335,7 @@ export default function Compras() {
           </div>
 
           <TablaFacturas
-            facturasFiltradas={facturasFiltradas}
+            facturasFiltradas={facturasPagina}
             proveedores={proveedores}
             buscarValorEnObjeto={buscarValorEnObjeto}
             handleVerArchivo={handleVerArchivo}
