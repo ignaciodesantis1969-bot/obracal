@@ -232,7 +232,7 @@ export default function Compras() {
       // para no descargar y procesar toda la colección en el navegador.
       const filtrarEstadoEnFirestore = filtroEstadoPago.toLowerCase() === 'a asignar' && !filtroFechaDesde && !filtroFechaHasta;
       const constraintsBaseCarga = filtrarEstadoEnFirestore
-        ? [where('estado_pago', '==', filtroEstadoPago)]
+        ? [where('estado_pago', 'in', ['a asignar', 'A asignar'])]
         : [...facturasBaseConstraints];
 
       while (continuar) {

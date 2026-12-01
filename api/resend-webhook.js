@@ -58,13 +58,33 @@ export default async function handler(req, res) {
 
     const responseText = await gasResponse.text();
     let gasData;
+    let responseEsJson = true;
     try {
       gasData = JSON.parse(responseText);
     } catch {
+      responseEsJson = false;
       gasData = { rawResponse: responseText.substring(0, 300) };
     }
 
-    // 6. Responder 200 OK a Resend para evitar los 3 reintentos
+    const respuestaEsHtml = /^\s*<!doctype html|^\s*<html/i.test(responseText);
+    if (!gasResponse.ok || !responseEsJson || respuestaEsHtml || gasData?.success === false) {
+      const error = respuestaEsHtml
+        ? 'Apps Script devolvió una página HTML en vez del resultado JSON del procesamiento.'
+        : gasData?.error || `Apps Script respondió con estado ${gasResponse.status}.`;
+      console.error('No se pudo procesar el correo recibido por Resend:', {
+        status: gasResponse.status,
+        error,
+        response: responseText.substring(0, 300),
+      });
+      return res.status(502).json({
+        success: false,
+        forwarded: false,
+        error,
+        appsScriptStatus: gasResponse.status,
+      });
+    }
+
+    // Confirmamos a Resend solo si Apps Script devolvió una respuesta JSON válida.
     return res.status(200).json({
       success: true,
       forwarded: true,

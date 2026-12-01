@@ -24,7 +24,9 @@ export default async function handler(req, res) {
     if (!authResponse.ok) return res.status(401).json({ success: false, error: 'Sesión inválida o vencida.' });
 
     const payload = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const to = String(payload.to || '').trim();
+    const toRaw = String(payload.to || '').trim();
+    const toMatch = toRaw.match(/<([^<>]+)>/);
+    const to = (toMatch ? toMatch[1] : toRaw).trim();
     const invoiceNumber = String(payload.invoiceNumber || '').trim();
     const supplier = String(payload.supplier || '').trim();
     const existingCode = String(payload.existingCode || '').trim();
