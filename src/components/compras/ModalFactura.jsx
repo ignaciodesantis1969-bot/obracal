@@ -50,6 +50,7 @@ export default function ModalFactura({
         <div className="flex justify-between items-center px-6 py-4 border-b bg-slate-50">
           <h3 className="font-bold text-slate-900">Nueva Factura / Nota de Crédito (Confirmación y Corrección de Datos)</h3>
           <button
+            type="button"
             onClick={onClose}
             disabled={isSaving}
             className="text-slate-400 hover:text-slate-700 disabled:opacity-50 cursor-pointer"

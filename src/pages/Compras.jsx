@@ -536,7 +536,17 @@ export default function Compras() {
         const idFact = obtenerIdReal(f);
         const key = nroFact ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
         const existente = unicosMap.get(key);
-        if (!existente || new Date(f._actualizadoEn || f._creadoEn || 0).getTime() > new Date(existente._actualizadoEn || existente._creadoEn || 0).getTime()) {
+        const aMillis = (valor) => {
+          if (!valor) return 0;
+          if (typeof valor.toMillis === 'function') return valor.toMillis();
+          if (typeof valor.toDate === 'function') return valor.toDate().getTime();
+          if (typeof valor === 'object' && (valor.seconds != null || valor._seconds != null)) {
+            return Number(valor.seconds ?? valor._seconds) * 1000;
+          }
+          const millis = new Date(valor).getTime();
+          return Number.isFinite(millis) ? millis : 0;
+        };
+        if (!existente || aMillis(f._actualizadoEn || f._creadoEn) >= aMillis(existente._actualizadoEn || existente._creadoEn)) {
           unicosMap.set(key, f);
         }
       }
@@ -865,6 +875,7 @@ export default function Compras() {
     const proveedorSeleccionado = proveedores.find((proveedor) =>
       String(buscarValorEnObjeto(proveedor, ['id', 'ID', 'Id'])) === String(formData.proveedor_id)
     );
+    const nombreProveedorSeleccionado = buscarValorEnObjeto(proveedorSeleccionado, ['razon_social', 'nombre', 'Razon_social']) || formData.proveedor;
     const cuitProveedor = buscarValorEnObjeto(proveedorSeleccionado, ['cuit', 'CUIT']) || formData.cuit || '';
     const esNotaCredito =
       String(formData.comprobante_tipo || '')
@@ -909,7 +920,7 @@ export default function Compras() {
       n_factura: formData.n_factura,
       numero_comp: formData.n_factura,
       proveedor_id: formData.proveedor_id,
-      proveedor: formData.proveedor,
+      proveedor: nombreProveedorSeleccionado,
       cuit: cuitProveedor,
       obra_id: esPresupuestario || esContrato ? formData.obra_id : '',
       presupuesto_id: esPresupuestario ? formData.presupuesto_id : '',
@@ -960,6 +971,11 @@ export default function Compras() {
       let nuevoDocId = editingId;
       if (editingId) {
         await actualizarDoc('facturas_compras', editingId, datosLimpios);
+        setFacturasHistoricas((prev) => prev.map((factura) =>
+          obtenerIdReal(factura) === String(editingId)
+            ? { ...factura, ...datosLimpios, _actualizadoEn: new Date(), id: editingId }
+            : factura
+        ));
         setOptimisticFacturas((prev) => prev.map((p) => (p.id === editingId ? { ...p, archivo_url: archivoUrlFinal } : p)));
       } else {
         nuevoDocId = await crearDoc('facturas_compras', datosLimpios);
