@@ -31,6 +31,7 @@ export default function ModalFactura({
     formData.tipo_gasto === 'Gasto Corriente' ||
     formData.tipo_gasto === 'Gasto Extra';
   const esGastoExtra = formData.tipo_gasto === 'Gasto Extra';
+  const campoSubcuenta = formData.tipo_gasto === 'Gastos Directos' ? 'subcuenta_directa' : 'subcuenta_corriente';
   const requiereObra = esTipoPresupuestario || esTipoContrato;
   const esNotaCreditoForm =
     String(formData.comprobante_tipo || '').toLowerCase().includes('nota de crédito') ||
@@ -340,6 +341,20 @@ export default function ModalFactura({
                     <option key={sub} value={sub} />
                   ))}
                 </datalist>
+              </div>
+            )}
+
+            {(formData.tipo_gasto === 'Gastos Directos' || formData.tipo_gasto === 'Gasto Corriente') && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Subcuenta (opcional)</label>
+                <input
+                  type="text"
+                  disabled={isSaving}
+                  placeholder={formData.tipo_gasto === 'Gastos Directos' ? 'Ej: Materiales, mano de obra...' : 'Ej: Servicios, alquileres...'}
+                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold outline-none focus:border-amber-500 disabled:bg-slate-100"
+                  value={formData[campoSubcuenta] || ''}
+                  onChange={(e) => setFormData({ ...formData, [campoSubcuenta]: e.target.value })}
+                />
               </div>
             )}
 

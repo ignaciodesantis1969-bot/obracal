@@ -100,6 +100,8 @@ export default function Compras() {
     tipo_insumo: 'Material',
     detalle_gasto: '',
     subcuenta_extra: '',
+    subcuenta_directa: '',
+    subcuenta_corriente: '',
     fecha: new Date().toISOString().split('T')[0],
     vencimiento: '',
     estado_pago: 'pendiente',
@@ -602,6 +604,8 @@ export default function Compras() {
       tipo_insumo: tipoInsumoVal,
       detalle_gasto: buscarValorEnObjeto(f, ['detalle_gasto']) || '',
       subcuenta_extra: tipoGastoObtenido === 'Gasto Extra' ? subcuentaExtraVal : '',
+      subcuenta_directa: tipoGastoObtenido === 'Gastos Directos' ? buscarValorEnObjeto(f, ['subcuenta_directa', 'Subcuenta_directa']) || '' : '',
+      subcuenta_corriente: tipoGastoObtenido === 'Gasto Corriente' ? buscarValorEnObjeto(f, ['subcuenta_corriente', 'Subcuenta_corriente']) || '' : '',
       fecha: formatearFechaParaInput(buscarValorEnObjeto(f, ['fecha'])),
       vencimiento: formatearFechaParaInput(buscarValorEnObjeto(f, ['vencimiento'])),
       estado_pago: normalizarEstadoPago(buscarValorEnObjeto(f, ['estado_pago'])),
@@ -658,6 +662,8 @@ export default function Compras() {
     const esGastoLibre = esCentroGeneralTipo(formData.tipo_gasto);
     const esGastoExtra = formData.tipo_gasto === 'Gasto Extra';
     const subcuentaExtraFinal = esGastoExtra ? String(formData.subcuenta_extra || '').trim() : '';
+    const subcuentaDirectaFinal = formData.tipo_gasto === 'Gastos Directos' ? String(formData.subcuenta_directa || '').trim() : '';
+    const subcuentaCorrienteFinal = formData.tipo_gasto === 'Gasto Corriente' ? String(formData.subcuenta_corriente || '').trim() : '';
     const tempId = editingId || `temp_${Date.now()}`;
 
     const estadoPagoFinal =
@@ -696,6 +702,8 @@ export default function Compras() {
       insumo: esPresupuestario || esContrato ? formData.tipo_insumo : '',
       detalle_gasto: esGastoLibre ? formData.detalle_gasto : '',
       subcuenta_extra: subcuentaExtraFinal,
+      subcuenta_directa: subcuentaDirectaFinal,
+      subcuenta_corriente: subcuentaCorrienteFinal,
       es_nota_credito: esNotaCredito,
       comprobante_anula: esNotaCredito ? formData.comprobante_anula || '' : '',
       remitente: formData.remitente || '',

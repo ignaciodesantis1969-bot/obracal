@@ -151,13 +151,17 @@ export default function EstadoCuentaCentrosGenerales({
     });
   }, [facturasBaseGenerales, configCentroActual, buscarValorEnObjeto]);
 
-  // Desglose por subcuenta para Gasto Extra
-  const desgloseSubcuentasExtra = useMemo(() => {
-    if (configCentroActual.key !== 'Gasto Extra') return [];
+  const campoSubcuentaCentro = configCentroActual.key === 'Gastos Directos'
+    ? ['subcuenta_directa', 'Subcuenta_directa']
+    : configCentroActual.key === 'Gasto Corriente'
+      ? ['subcuenta_corriente', 'Subcuenta_corriente']
+      : ['subcuenta_extra', 'Subcuenta_extra'];
 
+  // Desglose por subcuenta para cada centro general
+  const desgloseSubcuentasExtra = useMemo(() => {
     const mapa = new Map();
     facturasDelCentro.forEach((f) => {
-      const rawSub = String(buscarValorEnObjeto(f, ['subcuenta_extra', 'Subcuenta_extra']) || '').trim();
+      const rawSub = String(buscarValorEnObjeto(f, campoSubcuentaCentro) || '').trim();
       const subKey = rawSub && !esACompletar(rawSub) ? rawSub : 'Sin subcuenta asignada';
 
       if (!mapa.has(subKey)) {
@@ -192,12 +196,12 @@ export default function EstadoCuentaCentrosGenerales({
     });
 
     return Array.from(mapa.values()).sort((a, b) => a.subcuenta.localeCompare(b.subcuenta, 'es'));
-  }, [configCentroActual.key, facturasDelCentro, buscarValorEnObjeto]);
+  }, [configCentroActual.key, facturasDelCentro, buscarValorEnObjeto, campoSubcuentaCentro.join('|')]);
 
   const facturasFiltradasCentro = useMemo(() => {
     return facturasDelCentro.filter((f) => {
-      if (configCentroActual.key === 'Gasto Extra' && subcuentaSeleccionada !== 'TODAS') {
-        const rawSub = String(buscarValorEnObjeto(f, ['subcuenta_extra', 'Subcuenta_extra']) || '').trim();
+      if (subcuentaSeleccionada !== 'TODAS') {
+        const rawSub = String(buscarValorEnObjeto(f, campoSubcuentaCentro) || '').trim();
         const subKey = rawSub && !esACompletar(rawSub) ? rawSub : 'Sin subcuenta asignada';
         if (subKey !== subcuentaSeleccionada) return false;
       }
@@ -228,7 +232,8 @@ export default function EstadoCuentaCentrosGenerales({
     filtroEstadoPagoLocal,
     filtroFechaDesdeLocal,
     filtroFechaHastaLocal,
-    buscarValorEnObjeto
+    buscarValorEnObjeto,
+    campoSubcuentaCentro.join('|')
   ]);
 
   const metricasFiltradas = useMemo(() => {
@@ -328,14 +333,13 @@ export default function EstadoCuentaCentrosGenerales({
         })}
       </div>
 
-      {/* 2. Desglose por Subcuenta cuando está seleccionado Gasto Extra */}
-      {configCentroActual.key === 'Gasto Extra' && (
-        <div className="bg-white p-5 rounded-2xl border border-slate-300 shadow-sm space-y-4">
+      {/* 2. Desglose por subcuenta del centro seleccionado */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-300 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-amber-600" />
               <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
-                Contabilidad Separada por Subcuenta — Gasto Extra
+                Contabilidad Separada por Subcuenta — {configCentroActual.titulo}
               </h3>
             </div>
             <button
@@ -353,7 +357,7 @@ export default function EstadoCuentaCentrosGenerales({
 
           {desgloseSubcuentasExtra.length === 0 ? (
             <p className="text-xs text-slate-400 py-4 text-center">
-              No hay facturas cargadas en Gasto Extra todavía.
+              No hay facturas cargadas en este estado de cuenta todavía.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -419,8 +423,7 @@ export default function EstadoCuentaCentrosGenerales({
               </table>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* 3. Barra de filtros y acción para enviar este estado de cuenta al contador */}
       <div className="bg-white p-5 rounded-2xl border border-slate-300 shadow-sm space-y-4">
@@ -430,7 +433,7 @@ export default function EstadoCuentaCentrosGenerales({
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
                 Estado de Cuenta — {configCentroActual.titulo}
-                {configCentroActual.key === 'Gasto Extra' && subcuentaSeleccionada !== 'TODAS'
+                {subcuentaSeleccionada !== 'TODAS'
                   ? ` · ${subcuentaSeleccionada}`
                   : ''}
               </h2>
@@ -482,8 +485,7 @@ export default function EstadoCuentaCentrosGenerales({
             </select>
           </div>
 
-          {configCentroActual.key === 'Gasto Extra' && (
-            <div>
+          <div>
               <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                 Subcuenta
               </label>
@@ -499,8 +501,7 @@ export default function EstadoCuentaCentrosGenerales({
                   </option>
                 ))}
               </select>
-            </div>
-          )}
+          </div>
 
           <div>
             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
@@ -568,9 +569,7 @@ export default function EstadoCuentaCentrosGenerales({
                 <th className="px-4 py-3">Fecha</th>
                 <th className="px-4 py-3">Código / N°</th>
                 <th className="px-4 py-3">Proveedor</th>
-                {configCentroActual.key === 'Gasto Extra' && (
-                  <th className="px-4 py-3">Subcuenta</th>
-                )}
+                <th className="px-4 py-3">Subcuenta</th>
                 <th className="px-4 py-3">Detalle</th>
                 <th className="px-4 py-3 text-right">Neto</th>
                 <th className="px-4 py-3 text-right">IVA</th>
@@ -584,7 +583,7 @@ export default function EstadoCuentaCentrosGenerales({
               {facturasFiltradasCentro.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={configCentroActual.key === 'Gasto Extra' ? 11 : 10}
+                    colSpan={11}
                     className="px-4 py-10 text-center text-slate-400"
                   >
                     <Receipt className="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -606,7 +605,7 @@ export default function EstadoCuentaCentrosGenerales({
                   const nroFact = buscarValorEnObjeto(f, ['n_factura']) || '---';
                   const detalle = buscarValorEnObjeto(f, ['detalle_gasto', 'detalle']) || '---';
                   const subcuenta =
-                    buscarValorEnObjeto(f, ['subcuenta_extra', 'Subcuenta_extra']) || 'Sin subcuenta';
+                    buscarValorEnObjeto(f, campoSubcuentaCentro) || 'Sin subcuenta';
                   const fecha = buscarValorEnObjeto(f, ['fecha']);
                   const neto = Number(buscarValorEnObjeto(f, ['subtotal'])) || 0;
                   const iva =
@@ -628,13 +627,11 @@ export default function EstadoCuentaCentrosGenerales({
                         <div className="text-[11px] text-slate-700 font-semibold">{nroFact}</div>
                       </td>
                       <td className="px-4 py-3 font-bold text-slate-900">{nombreProv}</td>
-                      {configCentroActual.key === 'Gasto Extra' && (
-                        <td className="px-4 py-3">
-                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
-                            {subcuenta}
-                          </span>
-                        </td>
-                      )}
+                      <td className="px-4 py-3">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                          {subcuenta}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-slate-600 max-w-xs truncate" title={detalle}>
                         {esACompletar(detalle) ? '---' : detalle}
                       </td>
