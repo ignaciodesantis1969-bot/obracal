@@ -15,7 +15,7 @@ const FAMILIAS_VENDOR = [
   ['vendor-router', ['react-router-dom', 'react-router', '@remix-run*']],
   ['vendor-firebase', ['firebase', '@firebase*']],
   ['vendor-charts-maps', [
-    'recharts', 'victory-vendor', 'd3*', 'leaflet', 'react-leaflet', '@react-google-maps*',
+    'recharts', 'victory-vendor', 'd3*', 'leaflet', '@react-google-maps*',
   ]],
   ['vendor-docs', [
     'xlsx', 'jspdf', 'jspdf-autotable',
