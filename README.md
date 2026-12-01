@@ -27,6 +27,8 @@ npm run build      # build de producción en dist/
 npm run preview    # previsualizar el build
 npm run lint       # ESLint 9 (flat config: eslint.config.js)
 npm run lint:fix   # ESLint con autofix
+npm test           # tests unitarios (Vitest)
+npm run test:watch # tests en modo watch
 npm run typecheck  # chequeo de sintaxis/módulos con tsc (jsconfig.json)
 ```
 
@@ -92,6 +94,20 @@ Firebase agrega automáticamente `?mode=resetPassword&oobCode=...`, que es lo qu
 mostrar el formulario, así que un link vencido muestra un mensaje claro en lugar de
 dejar cargar una contraseña inútil. El dominio debe figurar en
 **Authentication → Settings → Authorized domains**.
+
+## Tests
+
+Los helpers puros tienen tests unitarios con **Vitest**:
+
+- `src/utils/fechas.test.js` — parseo de `Timestamp` / `Date` / string / epoch,
+  normalización a medianoche local, formato `es-AR`, comparación por día y días restantes.
+- `src/lib/queryKey.test.js` — estabilidad de la huella de constraints de Firestore (base
+  del fix de re-suscripciones), Timestamps, DocumentReferences y referencias circulares.
+
+```bash
+npm test           # una corrida
+npm run test:watch # modo watch
+```
 
 ## Rendimiento del bundle
 

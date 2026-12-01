@@ -8,12 +8,16 @@ import toast from 'react-hot-toast'; // 🔑 IMPORTAMOS TOAST
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const exportarPresupuestoExcel = async (presupuesto, rubrosItems, esVenta = false, coeficiente = 1, notas = {}) => {
-  try {
-    if (!rubrosItems || rubrosItems.length === 0) {
-      toast.error("No hay ítems disponibles para exportar.");
-      return;
-    }
+  if (!rubrosItems || rubrosItems.length === 0) {
+    toast.error("No hay ítems disponibles para exportar.");
+    return;
+  }
 
+  let toastId;
+  try {
+    toastId = toast.loading('Generando Excel...');
+
+    // 🔑 Carga diferida: xlsx (~600 kB) solo se descarga al exportar.
     const XLSX = await import('xlsx');
 
     const datosExcel = [];
@@ -74,14 +78,19 @@ export const exportarPresupuestoExcel = async (presupuesto, rubrosItems, esVenta
     
     const tipoSufijo = esVenta ? 'VENTA' : 'COSTOS';
     XLSX.writeFile(workbook, `Presupuesto_${presupuesto?.codigo || 'Detalle'}_${tipoSufijo}.xlsx`);
+    toast.success('Excel generado', { id: toastId });
   } catch (error) {
     console.error("Error al exportar Excel:", error);
-    toast.error("No se pudo generar el archivo Excel.");
+    toast.error("No se pudo generar el archivo Excel.", { id: toastId });
   }
 };
 
 export const exportarPresupuestoPDF = async (presupuesto, obra, cliente, rubrosItems, esVenta = false, coeficiente = 1, notas = {}) => {
+  let toastId;
   try {
+    toastId = toast.loading('Generando PDF...');
+
+    // 🔑 Carga diferida de jspdf al momento de exportar.
     const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
       import('jspdf'),
       import('jspdf-autotable'),
@@ -321,8 +330,9 @@ export const exportarPresupuestoPDF = async (presupuesto, obra, cliente, rubrosI
 
     const tipoSufijo = esVenta ? 'VENTA' : 'COSTOS';
     doc.save(`Presupuesto_${presupuesto?.codigo || 'Detalle'}_${tipoSufijo}.pdf`);
+    toast.success('PDF generado', { id: toastId });
   } catch (error) {
     console.error("Error al exportar PDF:", error);
-    toast.error("No se pudo generar el archivo PDF.");
+    toast.error("No se pudo generar el archivo PDF.", { id: toastId });
   }
 };
