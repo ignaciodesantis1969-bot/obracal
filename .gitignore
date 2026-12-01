@@ -16,6 +16,9 @@ dist-ssr
 # Artefactos de herramientas locales (no deben subirse al repo)
 repomix-output.xml
 
+# Archivos temporales de trabajo (salidas de comandos, scripts de verificación)
+tmp-*
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
