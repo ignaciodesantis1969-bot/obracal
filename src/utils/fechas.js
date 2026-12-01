@@ -99,6 +99,24 @@ export function formatearFecha(valor, fallback = '---') {
 }
 
 /**
+ * Formatea una fecha como "YYYY-MM-DD" en hora LOCAL (no UTC).
+ * Se usa para comparar contra campos string tipo `timestampLocal`
+ * ("2026-03-05T08:30:00") en consultas de Firestore.
+ *
+ * @param {*} valor
+ * @returns {string|null}
+ */
+export function aFechaISO(valor) {
+  const fecha = aFecha(valor);
+  if (!fecha) return null;
+
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}`;
+}
+
+/**
  * Compara dos fechas por día (ignorando la hora). Devuelve -1, 0 o 1.
  * Si alguna es inválida devuelve 0.
  */

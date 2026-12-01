@@ -164,6 +164,23 @@ Se eliminaron las dependencias que **no tenían ningún import** en el proyecto:
   herramientas de servidor/scripts, no al bundle del navegador. El parche requiere bajar a
   `firebase@9.14` (breaking), por eso se mantiene.
 
+## Optimización de lecturas de Firestore
+
+Criterio: se filtran **en el servidor** las colecciones transaccionales (las que crecen
+todos los días); se mantienen completas las colecciones "maestro" (clientes, proveedores,
+obras, presupuestos, insumos, rubros, usuarios, contratos), que se usan para lookups y
+selects y son acotadas.
+
+| Vista | Colección | Estrategia |
+|---|---|---|
+| Asistencias | `attendance_records` | Últimos 90 días, máximo 1.000 registros (`where` + `orderBy` + `limit`). Botón **Cargar todo** para el historial completo |
+| Tesorería | `tesoreria`, `facturas_compras`, `facturas_ventas`, `retenciones` | Filtro por rango de fechas + `limit` (100 o 500 si hay filtros) y botón **Cargar todo** |
+| Compras | `facturas_compras` | Rango de fechas + `limit` + **Cargar todo** |
+| Presupuestos | `presupuestos` | `limit(500)` |
+| Alertas | `tareas`, `facturas_compras`, `rubros`, `presupuestos`, `obras` | `limit` explícito por colección |
+| Dashboard | todas | Se leen completas a propósito: calcula totales financieros y KPIs globales |
+| Planificación (detalle de plan) | `planificacion_tareas` | Se filtran en cliente por `plan_id`; el Dashboard necesita el total global |
+
 ## Deploy
 
 El proyecto está preparado para **Vercel** (`vercel.json` reescribe las rutas de la SPA a

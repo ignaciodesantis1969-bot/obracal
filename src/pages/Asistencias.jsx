@@ -1,11 +1,47 @@
 // src/pages/Asistencias.jsx
 import { useState, useMemo } from 'react';
-import { Calendar, Clock, MapPin, User, ShieldCheck, X, Download } from 'lucide-react';
+import { Calendar, Clock, MapPin, User, ShieldCheck, X, Download, AlertTriangle } from 'lucide-react';
+import { where, orderBy, limit } from 'firebase/firestore';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
+import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
+import { aFechaISO } from '@/utils/fechas';
 import toast from 'react-hot-toast'; // 🔑 IMPORTAMOS TOAST
 
+// 🔑 La colección de asistencias crece todos los días. Por defecto se leen los
+// últimos 90 días (máx. 1000 registros) para no descargar el historial completo
+// en cada visita; el botón "Cargar todo" trae la colección entera.
+const DIAS_VENTANA = 90;
+const TOPE_ASISTENCIAS = 1000;
+
 export default function Asistencias() {
-  const { data: asistencias, loading: loadingAsistencias } = useFirestoreCollection('attendance_records');
+  const [cargarTodo, setCargarTodo] = useState(false);
+
+  const rangoPorDefecto = useMemo(() => {
+    const hasta = new Date();
+    const desde = new Date(hasta);
+    desde.setDate(desde.getDate() - DIAS_VENTANA);
+
+    return {
+      desde: aFechaISO(desde),
+      hasta: aFechaISO(hasta),
+    };
+  }, []);
+
+  const asistenciasConstraints = useMemo(() => {
+    if (cargarTodo) return [];
+
+    return [
+      where('timestampLocal', '>=', `${rangoPorDefecto.desde}T00:00:00`),
+      where('timestampLocal', '<=', `${rangoPorDefecto.hasta}T23:59:59`),
+      orderBy('timestampLocal', 'desc'),
+      limit(TOPE_ASISTENCIAS),
+    ];
+  }, [cargarTodo, rangoPorDefecto]);
+
+  const { data: asistencias, loading: loadingAsistencias } = useFirestoreQuery(
+    'attendance_records',
+    asistenciasConstraints
+  );
   const { data: personal, loading: loadingPersonal } = useFirestoreCollection('personal');
   const { data: obras, loading: loadingObras } = useFirestoreCollection('obras');
 
@@ -168,6 +204,28 @@ export default function Asistencias() {
           <Download className="w-4 h-4" /> Exportar a Excel
         </button>
       </div>
+
+      {/* Aviso de ventana de datos (la colección se lee por rango de fechas) */}
+      {!cargarTodo && (
+        <div className="bg-amber-50 border border-amber-300 px-4 py-3 rounded-xl text-xs text-amber-900 font-medium flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              Mostrando los últimos {DIAS_VENTANA} días (hasta{' '}
+              {TOPE_ASISTENCIAS.toLocaleString('es-AR')} registros).
+              {asistencias?.length >= TOPE_ASISTENCIAS && ' Se alcanzó el límite del período.'}
+              {' '}Para ver el historial completo, presioná &quot;Cargar todo&quot;.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCargarTodo(true)}
+            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold cursor-pointer transition-colors shrink-0"
+          >
+            Cargar todo
+          </button>
+        </div>
+      )}
 
       {/* Barra de Filtros */}
       <div className="bg-white p-4 rounded-xl border border-slate-300 shadow-sm">

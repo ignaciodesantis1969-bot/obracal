@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aFecha, aFechaLocal, formatearFecha, compararFechas, diasHasta } from './fechas.js';
+import { aFecha, aFechaLocal, aFechaISO, formatearFecha, compararFechas, diasHasta } from './fechas.js';
 
 describe('aFecha', () => {
   it('interpreta strings ISO', () => {
@@ -51,6 +51,26 @@ describe('aFechaLocal', () => {
   it('devuelve null si no puede interpretar el valor', () => {
     expect(aFechaLocal('nope')).toBeNull();
     expect(aFechaLocal(null)).toBeNull();
+  });
+});
+
+describe('aFechaISO', () => {
+  it('devuelve "YYYY-MM-DD" local desde un string ISO', () => {
+    expect(aFechaISO('2026-03-05')).toBe('2026-03-05');
+  });
+
+  it('no corre el día por la zona horaria (usa hora local)', () => {
+    const fecha = new Date(2026, 2, 5, 23, 30); // 5 mar 2026, 23:30 local
+    expect(aFechaISO(fecha)).toBe('2026-03-05');
+  });
+
+  it('soporta Timestamps de Firestore', () => {
+    expect(aFechaISO({ toDate: () => new Date(2026, 2, 9, 8, 0) })).toBe('2026-03-09');
+  });
+
+  it('devuelve null para valores inválidos', () => {
+    expect(aFechaISO(null)).toBeNull();
+    expect(aFechaISO('nope')).toBeNull();
   });
 });
 
