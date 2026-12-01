@@ -213,6 +213,24 @@ export default function Compras() {
     return Array.from(setSubs).sort((a, b) => a.localeCompare(b, 'es'));
   }, [facturasRender, buscarValorEnObjeto]);
 
+  const subcuentasDirectasDisponibles = useMemo(() => {
+    const setSubs = new Set();
+    (facturasRender || []).forEach((f) => {
+      const val = String(buscarValorEnObjeto(f, ['subcuenta_directa', 'Subcuenta_directa']) || '').trim();
+      if (val && !esACompletar(val)) setSubs.add(val);
+    });
+    return Array.from(setSubs).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [facturasRender, buscarValorEnObjeto]);
+
+  const subcuentasCorrientesDisponibles = useMemo(() => {
+    const setSubs = new Set();
+    (facturasRender || []).forEach((f) => {
+      const val = String(buscarValorEnObjeto(f, ['subcuenta_corriente', 'Subcuenta_corriente']) || '').trim();
+      if (val && !esACompletar(val)) setSubs.add(val);
+    });
+    return Array.from(setSubs).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [facturasRender, buscarValorEnObjeto]);
+
   const extraerArrayDatos = useCallback((fuente) => {
     if (Array.isArray(fuente)) return fuente;
     if (fuente && typeof fuente === 'object') {
@@ -1386,6 +1404,8 @@ export default function Compras() {
         rubrosDelPresupuesto={rubrosDelPresupuesto}
         gastosGeneralesDelPresupuesto={gastosGeneralesDelPresupuesto}
         subcuentasExtraDisponibles={subcuentasExtraDisponibles}
+        subcuentasDirectasDisponibles={subcuentasDirectasDisponibles}
+        subcuentasCorrientesDisponibles={subcuentasCorrientesDisponibles}
         buscarValorEnObjeto={buscarValorEnObjeto}
       />
 
