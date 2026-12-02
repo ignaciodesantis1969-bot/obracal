@@ -692,8 +692,8 @@ export default function Compras() {
     window.open(archivoUrl, '_blank');
   };
 
-  const handleEditarFacturaClick = (f) => {
-    setIsAsignandoFactura(false);
+  const handleEditarFacturaClick = (f, asignando = false) => {
+    setIsAsignandoFactura(asignando);
     const realId = buscarValorEnObjeto(f, ['id', 'ID', 'Id', 'codigo']);
     setEditingId(realId);
     setCandidatosProveedor([]);
@@ -775,8 +775,7 @@ export default function Compras() {
   };
 
   const handleAsignarFacturaClick = (f) => {
-    handleEditarFacturaClick(f);
-    setIsAsignandoFactura(true);
+    handleEditarFacturaClick(f, true);
   };
 
   const buscarFacturaDuplicada = async () => {
@@ -819,6 +818,11 @@ export default function Compras() {
   const handleGuardarFactura = async (e) => {
     e.preventDefault();
     if (isSaving) return;
+
+    if (isAsignandoFactura && (!formData.proveedor_id || !String(formData.n_factura || '').trim())) {
+      toast.error('Para asignar la factura, seleccioná un proveedor y verificá el número de factura.');
+      return;
+    }
 
     // Las facturas recibidas como "A asignar" se verifican recién aquí,
     // después de confirmar proveedor y datos del comprobante.
