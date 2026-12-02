@@ -789,7 +789,7 @@ export default function Compras() {
     );
     const cuitProveedor = String(buscarValorEnObjeto(proveedorSeleccionado, ['cuit', 'CUIT']) || '').trim();
     const cuitDigitos = cuitProveedor.replace(/\D/g, '');
-    const cuitActual = String(formData.cuit || cuitDigitos).replace(/\D/g, '');
+    const cuitActual = cuitDigitos || String(formData.cuit || '').replace(/\D/g, '');
     const proveedorActual = normalizarProveedorFactura(
       buscarValorEnObjeto(proveedorSeleccionado, ['razon_social', 'nombre', 'Razon_social']) || formData.proveedor
     );
@@ -833,8 +833,8 @@ export default function Compras() {
         String(buscarValorEnObjeto(factura, ['proveedor_id', 'Proveedor_id']))
       );
       const proveedorExistente = normalizarProveedorFactura(
-        buscarValorEnObjeto(factura, ['proveedor', 'Proveedor']) ||
-        buscarValorEnObjeto(proveedorRelacionado, ['razon_social', 'nombre', 'Razon_social'])
+        buscarValorEnObjeto(proveedorRelacionado, ['razon_social', 'nombre', 'Razon_social']) ||
+        buscarValorEnObjeto(factura, ['proveedor', 'Proveedor'])
       );
       const mismoCuit = cuitActual && cuitExistente && cuitActual === cuitExistente;
       const mismoProveedor = proveedorActual && proveedorExistente && proveedorActual === proveedorExistente;
