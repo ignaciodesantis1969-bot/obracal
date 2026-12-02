@@ -12,8 +12,16 @@ export default async function handler(req, res) {
     const firebaseApiKey = process.env.FIREBASE_WEB_API_KEY;
     const resendApiKey = process.env.RESEND_API_KEY;
     const resendFrom = process.env.RESEND_FROM_EMAIL;
-    if (!firebaseApiKey || !resendApiKey || !resendFrom) {
-      return res.status(500).json({ success: false, error: 'Falta configurar el envío de correo en el servidor.' });
+    const variablesFaltantes = [
+      ['FIREBASE_WEB_API_KEY', firebaseApiKey],
+      ['RESEND_API_KEY', resendApiKey],
+      ['RESEND_FROM_EMAIL', resendFrom],
+    ].filter(([, valor]) => !String(valor || '').trim()).map(([nombre]) => nombre);
+    if (variablesFaltantes.length) {
+      return res.status(500).json({
+        success: false,
+        error: `Faltan variables de entorno en Vercel: ${variablesFaltantes.join(', ')}.`,
+      });
     }
 
     const authResponse = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`, {

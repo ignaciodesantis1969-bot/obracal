@@ -852,6 +852,24 @@ export default function Compras() {
               toast.error(`La factura no se guardó. Falló el aviso por correo: ${errorMail.message || 'error desconocido'}`);
             }
           }
+          // Si la factura pendiente vino por correo y ya se identificó como
+          // duplicada, quitar solo ese registro pendiente; conservar la original.
+          if (isAsignandoFactura && editingId) {
+            try {
+              await eliminarDoc('facturas_compras', editingId);
+              const idEliminado = String(editingId);
+              setDeletedFacturas((prev) => prev.includes(idEliminado) ? prev : [...prev, idEliminado]);
+              setFacturasHistoricas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== idEliminado));
+              setOptimisticFacturas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== idEliminado));
+              setIsFacturaModalOpen(false);
+              setEditingId(null);
+              setIsAsignandoFactura(false);
+              toast.success('El registro duplicado se eliminó de “A asignar”. La factura original se conservó.');
+            } catch (errorDelete) {
+              console.error('No se pudo eliminar el registro duplicado pendiente:', errorDelete);
+              toast.error(`Se detectó el duplicado, pero no se pudo borrar el registro pendiente: ${errorDelete.message || 'error desconocido'}`);
+            }
+          }
           setIsSaving(false);
           return;
         }
