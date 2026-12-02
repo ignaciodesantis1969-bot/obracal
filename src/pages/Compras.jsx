@@ -800,9 +800,11 @@ export default function Compras() {
     const snapshots = await Promise.all(consultas);
     const docs = new Map(snapshots.flatMap((snapshot) => snapshot.docs).map((doc) => [doc.id, doc]));
     const claveNueva = obtenerIdentificadorComprobante(formData);
+    const codigoActual = String(formData.codigo || '').trim();
     const duplicada = [...docs.values()].find((doc) => {
       if (String(doc.id) === String(editingId || '')) return false;
       const factura = { id: doc.id, ...doc.data() };
+      if (codigoActual && String(factura.codigo || '').trim() === codigoActual) return false;
       const identidadExistente = obtenerIdentificadorComprobante({
         comprobante_tipo: buscarValorEnObjeto(factura, ['comprobante_tipo', 'tipo_comprobante']),
         punto_venta: buscarValorEnObjeto(factura, ['punto_venta', 'puntoVenta']),
@@ -856,11 +858,24 @@ export default function Compras() {
           // duplicada, quitar solo ese registro pendiente; conservar la original.
           if (isAsignandoFactura && editingId) {
             try {
-              await eliminarDoc('facturas_compras', editingId);
-              const idEliminado = String(editingId);
-              setDeletedFacturas((prev) => prev.includes(idEliminado) ? prev : [...prev, idEliminado]);
-              setFacturasHistoricas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== idEliminado));
-              setOptimisticFacturas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== idEliminado));
+              let idPendiente = String(editingId);
+              const codigoPendiente = String(formData.codigo || '').trim();
+              if (codigoPendiente) {
+                const coincidencias = await getDocs(query(
+                  collection(db, 'facturas_compras'),
+                  where('codigo', '==', codigoPendiente)
+                ));
+                const docPendiente = coincidencias.docs.find((doc) =>
+                  String(doc.data().estado_pago || '').trim().toLowerCase() === 'a asignar'
+                );
+                if (!docPendiente) throw new Error(`No se encontró en Firestore el registro pendiente ${codigoPendiente}.`);
+                idPendiente = docPendiente.id;
+              }
+              await eliminarDoc('facturas_compras', idPendiente);
+              const idsEliminados = new Set([String(editingId), idPendiente]);
+              setDeletedFacturas((prev) => [...new Set([...prev, ...idsEliminados])]);
+              setFacturasHistoricas((prev) => prev.filter((factura) => !idsEliminados.has(obtenerIdReal(factura))));
+              setOptimisticFacturas((prev) => prev.filter((factura) => !idsEliminados.has(obtenerIdReal(factura))));
               setIsFacturaModalOpen(false);
               setEditingId(null);
               setIsAsignandoFactura(false);
