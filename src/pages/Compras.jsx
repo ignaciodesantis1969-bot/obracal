@@ -849,7 +849,7 @@ export default function Compras() {
               toast.success('Aviso de factura repetida enviado por correo.');
             } catch (errorMail) {
               console.error('Error notificando duplicado por Resend:', errorMail);
-              toast.error('La factura no se guardó, pero no se pudo enviar el aviso por correo.');
+              toast.error(`La factura no se guardó. Falló el aviso por correo: ${errorMail.message || 'error desconocido'}`);
             }
           }
           setIsSaving(false);
