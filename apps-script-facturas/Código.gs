@@ -68,7 +68,8 @@ function doPost(e) {
 
     // 🔑 CONTROL DE AUTENTICACIÓN FORZADO
    var enforceList = [
-   'deleteByField', 
+   'deleteByField',
+   'eliminarFacturaDuplicadaPendiente', 
    'enviarCorreoConfirmacion', 
    'enviarFacturasAlContador', 
    'enviarRetencionesAlContador',
@@ -119,6 +120,10 @@ function doPost(e) {
 
     if (accion === 'deleteByField') {
       return deleteByField(payload.tabla, payload.field, payload.value);
+    }
+
+    if (accion === 'eliminarFacturaDuplicadaPendiente') {
+      return eliminarFacturaDuplicadaPendiente(payload.codigo);
     }
 
     if (accion === 'subirArchivoDrive') {
@@ -1744,7 +1749,10 @@ function procesarFacturaDesdeWebhook(webhookData) {
             estado_ia: "Error OCR: " + resultadoIA.error,
             estado_pago: "a asignar",
             _creadoEn: new Date().toISOString(),
-            _actualizadoEn: new Date().toISOString()
+            _actualizadoEn: new Date().toISOString(),
+            resend_email_id: webhookData.data.email_id || '',
+            resend_attachment_id: String(i) + ':' + nombreAdjunto.toLowerCase(),
+            origen: 'Webhook (Resend)'
           }, true);
           facturaProcesada = true;
           continue;
@@ -1801,6 +1809,7 @@ function procesarFacturaDesdeWebhook(webhookData) {
           vencimiento: parsearFechaSegura(d.vencimiento),
           remitente: webhookData.data.from || 'Desconocido',
           resend_email_id: webhookData.data.email_id || '',
+          resend_attachment_id: String(i) + ':' + nombreAdjunto.toLowerCase(),
           resend_message_id: webhookData.data.message_id || '',
           origen: 'Webhook (Resend)',
           asunto: webhookData.data.subject || 'Sin Asunto',
@@ -1823,6 +1832,83 @@ function procesarFacturaDesdeWebhook(webhookData) {
     });
   } catch (error) {
     Logger.log("🚨 Error general: " + error.toString());
+    return responderJSON({ success: false, error: error.toString() });
+  }
+}
+
+function eliminarFacturaDuplicadaPendiente(codigo) {
+  try {
+    var codigoBuscado = String(codigo || '').trim();
+    if (!codigoBuscado) return responderJSON({ success: false, error: 'Falta el c?digo de la factura pendiente.' });
+
+    var props = PropertiesService.getScriptProperties();
+    var clientEmail = props.getProperty('FIREBASE_CLIENT_EMAIL');
+    var privateKey = props.getProperty('FIREBASE_PRIVATE_KEY');
+    var projectId = 'gi-mo-sicesa';
+    if (!clientEmail || !privateKey) throw new Error('Faltan credenciales de Firebase.');
+    privateKey = privateKey.replace(/\\n/g, '\n');
+
+    var now = Math.floor(Date.now() / 1000);
+    var header = Utilities.base64EncodeWebSafe(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+    var claims = Utilities.base64EncodeWebSafe(JSON.stringify({
+      iss: clientEmail,
+      scope: 'https://www.googleapis.com/auth/datastore',
+      aud: 'https://oauth2.googleapis.com/token',
+      exp: now + 3600,
+      iat: now
+    }));
+    var input = header + '.' + claims;
+    var signature = Utilities.computeRsaSha256Signature(input, privateKey);
+    var jwt = input + '.' + Utilities.base64EncodeWebSafe(signature);
+    var tokenResponse = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+      method: 'post',
+      payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt },
+      muteHttpExceptions: true
+    });
+    var tokenData = JSON.parse(tokenResponse.getContentText());
+    if (!tokenData.access_token) throw new Error('No se pudo autenticar para borrar el pendiente.');
+
+    var queryUrl = 'https://firestore.googleapis.com/v1/projects/' + projectId + '/databases/(default)/documents:runQuery';
+    var queryPayload = { structuredQuery: {
+      from: [{ collectionId: 'facturas_compras' }],
+      where: { fieldFilter: { field: { fieldPath: 'codigo' }, op: 'EQUAL', value: { stringValue: codigoBuscado } } },
+      limit: 10
+    }};
+    var queryResponse = UrlFetchApp.fetch(queryUrl, {
+      method: 'post', contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + tokenData.access_token },
+      payload: JSON.stringify(queryPayload), muteHttpExceptions: true
+    });
+    if (queryResponse.getResponseCode() !== 200) throw new Error('Firestore no pudo buscar el pendiente: ' + queryResponse.getContentText());
+
+    var rows = JSON.parse(queryResponse.getContentText()) || [];
+    var idsEliminados = [];
+    rows.forEach(function(row) {
+      if (!row.document || !row.document.name) return;
+      var fields = row.document.fields || {};
+      var estado = String(fields.estado_pago && fields.estado_pago.stringValue || '').trim().toLowerCase();
+      var codigoDocumento = String(fields.codigo && fields.codigo.stringValue || '').trim();
+      if (estado !== 'a asignar' || codigoDocumento !== codigoBuscado) return;
+
+      var deleteResponse = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + row.document.name, {
+        method: 'delete',
+        headers: { Authorization: 'Bearer ' + tokenData.access_token },
+        muteHttpExceptions: true
+      });
+      var status = deleteResponse.getResponseCode();
+      if (status === 200 || status === 204) {
+        idsEliminados.push(row.document.name.split('/').pop());
+      } else {
+        throw new Error('Firestore rechaz? el borrado (' + status + '): ' + deleteResponse.getContentText());
+      }
+    });
+
+    if (!idsEliminados.length) {
+      return responderJSON({ success: false, error: 'No se encontr? un documento con ese c?digo que siga en estado a asignar.' });
+    }
+    return responderJSON({ success: true, borrados: idsEliminados.length, ids: idsEliminados });
+  } catch (error) {
+    Logger.log('Error borrando pendiente duplicado: ' + error.toString());
     return responderJSON({ success: false, error: error.toString() });
   }
 }
@@ -1854,6 +1940,49 @@ function guardarEnFirestore(coleccion, data, omitirChequeoDuplicado) {
   
   var tokenData = JSON.parse(tokenResponse.getContentText());
   if (!tokenData.access_token) throw new Error("Error de autenticación: " + tokenResponse.getContentText());
+
+  // Idempotencia de Resend: un reintento del mismo evento/adjunto no crea otro documento.
+  if (data.resend_email_id && data.resend_attachment_id) {
+    try {
+      var queryIdempotenciaUrl = "https://firestore.googleapis.com/v1/projects/" + projectId + "/databases/(default)/documents:runQuery";
+      var filtroIdempotencia = {
+        structuredQuery: {
+          from: [{ collectionId: coleccion }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: "resend_email_id" },
+              op: "EQUAL",
+              value: { stringValue: String(data.resend_email_id) }
+            }
+          },
+          limit: 50
+        }
+      };
+      var respuestaIdempotencia = UrlFetchApp.fetch(queryIdempotenciaUrl, {
+        method: "post",
+        contentType: "application/json",
+        headers: { Authorization: "Bearer " + tokenData.access_token },
+        payload: JSON.stringify(filtroIdempotencia),
+        muteHttpExceptions: true
+      });
+      if (respuestaIdempotencia.getResponseCode() === 200) {
+        var resultadoIdempotencia = JSON.parse(respuestaIdempotencia.getContentText());
+        var adjuntoYaProcesado = resultadoIdempotencia && resultadoIdempotencia.some(function(fila) {
+          return fila.document && fila.document.fields &&
+            fila.document.fields.resend_attachment_id &&
+            fila.document.fields.resend_attachment_id.stringValue === String(data.resend_attachment_id);
+        });
+        if (adjuntoYaProcesado) {
+          Logger.log("Evento de Resend ya procesado; se ignora reintento: " + data.resend_email_id + " / " + data.resend_attachment_id);
+          return true;
+        }
+      } else {
+        Logger.log("No se pudo comprobar idempotencia de Resend; se contin?a para no perder la factura.");
+      }
+    } catch (errorIdempotencia) {
+      Logger.log("Error comprobando idempotencia de Resend; se contin?a: " + errorIdempotencia.toString());
+    }
+  }
 
   // VERIFICAR DUPLICADOS (Con manejo de errores para no bloquear el guardado)
   if (!omitirChequeoDuplicado && data.n_factura && data.n_factura !== "A completar") {

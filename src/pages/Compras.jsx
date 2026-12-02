@@ -862,21 +862,23 @@ export default function Compras() {
           // duplicada, quitar solo ese registro pendiente; conservar la original.
           if (isAsignandoFactura && editingId) {
             try {
-              let idPendiente = String(editingId);
               const codigoPendiente = String(formData.codigo || '').trim();
-              if (codigoPendiente) {
-                const coincidencias = await getDocs(query(
-                  collection(db, 'facturas_compras'),
-                  where('codigo', '==', codigoPendiente)
-                ));
-                const docPendiente = coincidencias.docs.find((doc) =>
-                  String(doc.data().estado_pago || '').trim().toLowerCase() === 'a asignar'
-                );
-                if (!docPendiente) throw new Error(`No se encontró en Firestore el registro pendiente ${codigoPendiente}.`);
-                idPendiente = docPendiente.id;
+              const idToken = auth.currentUser ? await auth.currentUser.getIdToken(true) : '';
+              if (!idToken) throw new Error('La sesión venció; iniciá sesión nuevamente para eliminar el pendiente.');
+              const responseDelete = await fetch(GOOGLE_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                  action: 'eliminarFacturaDuplicadaPendiente',
+                  codigo: codigoPendiente,
+                  idToken,
+                }),
+              });
+              const resultadoDelete = await responseDelete.json();
+              if (!responseDelete.ok || !resultadoDelete.success) {
+                throw new Error(resultadoDelete.error || 'Apps Script no pudo borrar el pendiente.');
               }
-              await eliminarDoc('facturas_compras', idPendiente);
-              const idsEliminados = new Set([String(editingId), idPendiente]);
+              const idsEliminados = new Set([String(editingId), ...(resultadoDelete.ids || []).map(String)]);
               setDeletedFacturas((prev) => [...new Set([...prev, ...idsEliminados])]);
               setFacturasHistoricas((prev) => prev.filter((factura) => !idsEliminados.has(obtenerIdReal(factura))));
               setOptimisticFacturas((prev) => prev.filter((factura) => !idsEliminados.has(obtenerIdReal(factura))));
