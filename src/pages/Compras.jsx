@@ -39,6 +39,9 @@ const normalizarTextoFactura = (valor) => String(valor || '')
   .toLowerCase()
   .replace(/[^a-z0-9]/g, '');
 
+const normalizarProveedorFactura = (valor) => normalizarTextoFactura(valor)
+  .replace(/(sociedadanonima|sociedadderesponsabilidadlimitada|sau|srl|sa)$/i, '');
+
 const obtenerIdentificadorComprobante = (factura) => {
   const nroOriginal = String(factura?.n_factura || factura?.numero_comp || '').trim();
   const partes = nroOriginal.split(/[-/]/).map((parte) => parte.replace(/\D/g, '')).filter(Boolean);
@@ -786,6 +789,10 @@ export default function Compras() {
     );
     const cuitProveedor = String(buscarValorEnObjeto(proveedorSeleccionado, ['cuit', 'CUIT']) || '').trim();
     const cuitDigitos = cuitProveedor.replace(/\D/g, '');
+    const cuitActual = String(formData.cuit || cuitDigitos).replace(/\D/g, '');
+    const proveedorActual = normalizarProveedorFactura(
+      buscarValorEnObjeto(proveedorSeleccionado, ['razon_social', 'nombre', 'Razon_social']) || formData.proveedor
+    );
     const consultas = [getDocs(query(
       collection(db, 'facturas_compras'),
       where('proveedor_id', '==', formData.proveedor_id)
@@ -795,6 +802,15 @@ export default function Compras() {
     }
     for (const cuit of new Set([cuitProveedor, cuitDigitos].filter(Boolean))) {
       consultas.push(getDocs(query(collection(db, 'facturas_compras'), where('cuit', '==', cuit))));
+    }
+    const variantesNumero = new Set([
+      String(formData.n_factura || '').trim(),
+      String(formData.n_factura || '').replace(/\D/g, ''),
+    ].filter(Boolean));
+    for (const variante of variantesNumero) {
+      for (const campo of ['n_factura', 'numero_comp', 'numero_factura']) {
+        consultas.push(getDocs(query(collection(db, 'facturas_compras'), where(campo, '==', variante))));
+      }
     }
     const snapshots = await Promise.all(consultas);
     const docs = new Map(snapshots.flatMap((snapshot) => snapshot.docs).map((doc) => [doc.id, doc]));
@@ -809,7 +825,20 @@ export default function Compras() {
         punto_venta: buscarValorEnObjeto(factura, ['punto_venta', 'puntoVenta']),
         n_factura: buscarValorEnObjeto(factura, ['n_factura', 'numero_comp', 'numero_factura']),
       });
-      return identidadExistente === claveNueva;
+      if (identidadExistente !== claveNueva) return false;
+
+      const cuitExistente = String(buscarValorEnObjeto(factura, ['cuit', 'CUIT']) || '').replace(/\D/g, '');
+      const proveedorRelacionado = proveedores.find((proveedor) =>
+        String(buscarValorEnObjeto(proveedor, ['id', 'ID', 'Id'])) ===
+        String(buscarValorEnObjeto(factura, ['proveedor_id', 'Proveedor_id']))
+      );
+      const proveedorExistente = normalizarProveedorFactura(
+        buscarValorEnObjeto(factura, ['proveedor', 'Proveedor']) ||
+        buscarValorEnObjeto(proveedorRelacionado, ['razon_social', 'nombre', 'Razon_social'])
+      );
+      const mismoCuit = cuitActual && cuitExistente && cuitActual === cuitExistente;
+      const mismoProveedor = proveedorActual && proveedorExistente && proveedorActual === proveedorExistente;
+      return Boolean(mismoCuit || mismoProveedor);
     });
 
     return duplicada ? { id: duplicada.id, ...duplicada.data() } : null;
