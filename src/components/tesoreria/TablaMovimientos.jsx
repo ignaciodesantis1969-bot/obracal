@@ -44,6 +44,10 @@ export default function TablaMovimientos({
 
           let clasesBadge = 'bg-rose-100 text-rose-800';
           let labelBadge = tipo;
+          if (m.estado_pago === 'asociar factura') {
+            clasesBadge = 'bg-amber-100 text-amber-800';
+            labelBadge = 'ASOCIAR FACTURA';
+          }
           if (esAnulada) {
             clasesBadge = 'bg-slate-300 text-slate-800';
             labelBadge = 'ANULADA';

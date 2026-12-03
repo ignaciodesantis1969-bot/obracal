@@ -201,10 +201,20 @@ const actualizarEstadosFacturasAplicadas = async ({
     const fac = listaObjetivo.find((f) => String(f.id || f.ID) === String(item.factura_id));
     if (!fac) continue;
     const total = Number(fac.total || fac.Total || 0);
+    const pagosPrevios = Number(fac.monto_pagado || 0);
     const aplicado = Number(item.monto || 0);
-    const nuevoEstado = calcularEstadoPagoFactura(aplicado, total);
+    if (aplicado <= 0 || aplicado > total - pagosPrevios + 0.001) {
+      throw new Error('El pago debe ser mayor a cero y no puede superar el saldo pendiente de la factura.');
+    }
+    const acumulado = pagosPrevios + aplicado;
+    const nuevoEstado = acumulado >= total ? 'pagado' : 'pago parcial';
     try {
-      await actualizarDoc(coleccion, fac.id || fac.ID, { estado_pago: nuevoEstado });
+      await actualizarDoc(coleccion, fac.id || fac.ID, {
+        estado_pago: nuevoEstado,
+        monto_pagado: acumulado,
+        saldo_pendiente: Math.max(0, total - acumulado),
+        pagos: [...(Array.isArray(fac.pagos) ? fac.pagos : []), { fecha: formData.fecha, monto: aplicado }],
+      });
     } catch (err) {
       console.error(`Error al actualizar estado_pago de factura ${fac.id}:`, err);
     }
@@ -225,6 +235,14 @@ export const guardarMovimientoTesoreria = async ({
   proveedores = [],
   clientes = [],
 }) => {
+  const vinculadas = (formData.facturas_aplicadas || []).filter((f) => f.factura_id);
+  for (const item of vinculadas) {
+    const fac = (formData.tipo === 'Ingreso' ? facturasVentas : facturasCompras)
+      .find((f) => String(f.id || f.ID) === String(item.factura_id));
+    const saldo = fac ? Number(fac.saldo_pendiente ?? ((Number(fac.total || fac.Total || 0)) - Number(fac.monto_pagado || 0))) : 0;
+    if (Number(item.monto) > saldo) throw new Error('El monto supera el saldo pendiente de la factura.');
+  }
+  if (formData.tipo === 'Egreso' && vinculadas.length === 0) formData.estado_pago = 'asociar factura';
   const esGastoExtra = formData.tipo_gasto === 'Gasto Extra';
   const payload = {
     ...formData,

@@ -4,6 +4,7 @@ import { Plus, Search, AlertTriangle, Mail } from 'lucide-react';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
 import { auth } from '@/firebase';
+import { actualizarDoc } from '@/lib/firestoreHelpers';
 import { GOOGLE_SCRIPT_URL } from '@/api';
 import { limit, orderBy, where } from 'firebase/firestore';
 import toast from 'react-hot-toast';
@@ -131,6 +132,8 @@ export default function Tesoreria() {
   const [editingMovId, setEditingMovId] = useState(null);
   const [formDataMov, setFormDataMov] = useState(FORM_DATA_MOV_INICIAL());
   const [isSavingMov, setIsSavingMov] = useState(false);
+  const [movimientoPorAsociar, setMovimientoPorAsociar] = useState(null);
+  const [facturaSeleccionadaId, setFacturaSeleccionadaId] = useState('');
 
   const [isModalVentaOpen, setIsModalVentaOpen] = useState(false);
   const [editingVentaId, setEditingVentaId] = useState(null);
@@ -320,7 +323,7 @@ export default function Tesoreria() {
     return (facturasCompras || []).filter((f) => {
       const estado = String(f.estado_pago || f.Estado_pago || 'pendiente').toLowerCase();
       if (estado === 'anulada') return false;
-      const esPendiente = estado === 'pendiente' || estado === 'pagado parcial' || estado === 'a asignar';
+      const esPendiente = estado === 'pendiente' || estado === 'pago parcial' || estado === 'pagado parcial' || estado === 'a asignar' || estado === 'asociar factura';
       const provId = String(f.proveedor_id || f.Proveedor_id || '');
       const matchProv = !filtroProveedorPagar || provId === String(filtroProveedorPagar);
       return esPendiente && matchProv;
@@ -427,6 +430,11 @@ export default function Tesoreria() {
   };
 
   const handleEditarMovimiento = (m) => {
+    if (m.estado_pago === 'asociar factura') {
+      setMovimientoPorAsociar(m);
+      setFacturaSeleccionadaId('');
+      return;
+    }
     setEditingMovId(m.id || m.ID);
     let facturasAplicadas = [{ id: Date.now(), factura_id: '', monto: 0 }];
     const faRaw = m.facturas_aplicadas || m.Facturas_aplicadas;
@@ -467,6 +475,37 @@ export default function Tesoreria() {
       facturas_aplicadas: facturasAplicadas,
     });
     setIsModalMovOpen(true);
+  };
+
+  const guardarAsociacionFactura = async (e) => {
+    e.preventDefault();
+    const factura = (facturasCompras || []).find((f) => String(f.id || f.ID) === String(facturaSeleccionadaId));
+    if (!factura || !movimientoPorAsociar) return;
+    const monto = Number(movimientoPorAsociar.monto || movimientoPorAsociar.Monto || 0);
+    const total = Number(factura.total || factura.Total || 0);
+    const pagado = Number(factura.monto_pagado || 0);
+    if (monto > total - pagado) { toast.error('El egreso supera el saldo pendiente de la factura.'); return; }
+    setIsSavingMov(true);
+    try {
+      const movimientoId = movimientoPorAsociar.id || movimientoPorAsociar.ID;
+      const facturaId = factura.id || factura.ID;
+      await actualizarDoc('tesoreria', movimientoId, {
+        estado_pago: 'asociado',
+        factura_id: facturaId,
+        facturas_aplicadas: JSON.stringify([{ id: Date.now(), factura_id: facturaId, monto }]),
+        concepto: `${movimientoPorAsociar.concepto || 'Egreso'} — ${factura.comprobante_tipo || factura.tipo_comprobante || 'Factura'} ${factura.n_factura || factura.numero_comp || ''}`,
+      });
+      const acumulado = pagado + monto;
+      await actualizarDoc('facturas_compras', facturaId, {
+        estado_pago: acumulado >= total ? 'pagado' : 'pago parcial',
+        monto_pagado: acumulado,
+        saldo_pendiente: Math.max(0, total - acumulado),
+        pagos: [...(Array.isArray(factura.pagos) ? factura.pagos : []), { fecha: movimientoPorAsociar.fecha, monto, movimiento_id: movimientoId }],
+      });
+      setMovimientoPorAsociar(null);
+      toast.success('Factura asociada al egreso existente.');
+    } catch (err) { toast.error(`No se pudo asociar la factura: ${err.message || ''}`); }
+    finally { setIsSavingMov(false); }
   };
 
   const handleGuardarMovimiento = async (e) => {
@@ -548,7 +587,8 @@ export default function Tesoreria() {
 
   const handlePagarFacturaCompra = (f) => {
     const prov = (proveedores || []).find((p) => String(p.id || p.ID) === String(f.proveedor_id || f.Proveedor_id));
-    const monto = Number(f.total || f.Total || 0);
+    const totalFactura = Number(f.total || f.Total || 0);
+    const monto = Number(f.saldo_pendiente ?? (totalFactura - Number(f.monto_pagado || 0)));
     const tipoGasto = f.tipo_gasto || '';
     const esCentroGeneral =
       tipoGasto === 'Gastos Directos' || tipoGasto === 'Gasto Corriente' || tipoGasto === 'Gasto Extra';
@@ -1270,6 +1310,17 @@ export default function Tesoreria() {
         onCambiarFacturaFila={handleCambiarFacturaFila}
         onQuitarFacturaFila={handleQuitarFacturaFila}
       />
+
+      {movimientoPorAsociar && (() => {
+        const facturasPendientes = (facturasCompras || []).filter((f) => {
+          const estado = String(f.estado_pago || 'pendiente').toLowerCase();
+          return estado !== 'anulada' && estado !== 'pagado' && estado !== 'contabilizado';
+        });
+        const facturaElegida = facturasPendientes.find((f) => String(f.id || f.ID) === String(facturaSeleccionadaId));
+        const cambiarFactura = (id) => setFacturaSeleccionadaId(id);
+        const campoSelect = (label, valor, display) => <label className="block text-xs font-bold text-slate-700">{label}<select required value={valor} onChange={(e) => cambiarFactura(e.target.value)} disabled={isSavingMov} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium"><option value="">Seleccionar factura pendiente...</option>{facturasPendientes.map((f) => { const prov = proveedores.find((p) => String(p.id || p.ID) === String(f.proveedor_id || f.Proveedor_id)); const id = f.id || f.ID; return <option key={id} value={id}>{display(f, prov)}</option>; })}</select></label>;
+        return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4"><form onSubmit={guardarAsociacionFactura} className="w-full max-w-2xl space-y-4 rounded-2xl bg-white p-6 shadow-2xl"><div className="flex justify-between"><h3 className="font-bold">Asociar factura al egreso</h3><button type="button" onClick={() => setMovimientoPorAsociar(null)}>✕</button></div><p className="text-xs text-slate-600">{movimientoPorAsociar.concepto} · {formatearFechaDisplay(movimientoPorAsociar.fecha)} · $ {Number(movimientoPorAsociar.monto || 0).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p><div className="grid gap-3 sm:grid-cols-3">{campoSelect('Nro. de factura', facturaSeleccionadaId, (f) => `${f.n_factura || f.numero_comp || f.codigo || 'S/N'} — ${f.comprobante_tipo || f.tipo_comprobante || 'Factura'} — ${(proveedores.find((p) => String(p.id || p.ID) === String(f.proveedor_id || f.Proveedor_id))?.razon_social || 'Proveedor')}`)}{campoSelect('Tipo de comprobante', facturaSeleccionadaId, (f) => `${f.comprobante_tipo || f.tipo_comprobante || 'Factura'} — ${f.n_factura || f.numero_comp || 'S/N'}`)}{campoSelect('Proveedor', facturaSeleccionadaId, (f, prov) => `${prov?.razon_social || prov?.nombre || 'Proveedor'} — ${f.n_factura || f.numero_comp || 'S/N'}`)}</div>{facturaElegida && <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">Imputación conservada: obra {movimientoPorAsociar.obra_id || '—'} · presupuesto {movimientoPorAsociar.presupuesto_id || '—'} · rubro {movimientoPorAsociar.rubro_imputacion || '—'}<br/>Saldo factura: $ {Number(facturaElegida.saldo_pendiente ?? (Number(facturaElegida.total || facturaElegida.Total || 0) - Number(facturaElegida.monto_pagado || 0))).toLocaleString('es-AR', {minimumFractionDigits: 2})}</div>}<div className="flex justify-end gap-2"><button type="button" onClick={() => setMovimientoPorAsociar(null)} className="rounded-lg px-4 py-2 text-xs">Cancelar</button><button disabled={!facturaElegida || isSavingMov} className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Asociar egreso</button></div></form></div>;
+      })()}
 
       <ModalFacturaVenta
         isOpen={isModalVentaOpen}

@@ -428,9 +428,19 @@ export default function ModalMovimiento({
                           </select>
                         </td>
                         <td className="px-3 py-2 text-right">
+                          {item.factura_id && (() => {
+                            const lista = esIngreso ? facturasVenta : facturasCompra;
+                            const fac = lista.find((f) => String(f.id || f.ID) === String(item.factura_id));
+                            if (!fac) return null;
+                            const total = Number(fac.total || fac.Total || 0);
+                            const saldo = Number(fac.saldo_pendiente ?? (total - Number(fac.monto_pagado || 0)));
+                            return <div className="mb-1 text-[10px] text-slate-500 text-right">Saldo actual: $ {saldo.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</div>;
+                          })()}
                           <input
                             type="number"
                             step="0.01"
+                            min="0.01"
+                            max={(() => { const fac = (esIngreso ? facturasVenta : facturasCompra).find((f) => String(f.id || f.ID) === String(item.factura_id)); return fac ? Number(fac.saldo_pendiente ?? (Number(fac.total || fac.Total || 0) - Number(fac.monto_pagado || 0))) : undefined; })()}
                             disabled={isSaving}
                             className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-right font-bold outline-none focus:border-amber-500 disabled:bg-slate-100"
                             value={item.monto}
@@ -452,6 +462,11 @@ export default function ModalMovimiento({
                 </tbody>
               </table>
             </div>
+            {formData.facturas_aplicadas?.some((item) => {
+              if (!item.factura_id) return false;
+              const fac = (esIngreso ? facturasVenta : facturasCompra).find((f) => String(f.id || f.ID) === String(item.factura_id));
+              return fac && Number(item.monto) < Number(fac.saldo_pendiente ?? (Number(fac.total || fac.Total || 0) - Number(fac.monto_pagado || 0)));
+            }) && <div className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-900">Pago parcial — saldo restante actualizado al guardar. La factura seguirá pendiente de pago.</div>}
           </div>
 
           <div className="flex justify-end gap-2 pt-4 border-t">
