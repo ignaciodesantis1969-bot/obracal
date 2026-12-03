@@ -1,5 +1,5 @@
 // src/pages/Compras.jsx
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Plus, Calendar, Mail } from 'lucide-react';
 import { useFirestoreCollection } from '@/hooks/useFirestoreCollection';
 import { crearDoc, actualizarDoc, eliminarDoc } from '@/lib/firestoreHelpers';
@@ -8,7 +8,7 @@ import BuscadorSelect from '@/components/BuscadorSelect';
 import { useAuth } from '@/hooks/useAuth';
 import { auth, db } from '@/firebase';
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery';
-import { collection, getDocs, limit, orderBy, query, startAfter, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, orderBy, query, runTransaction, startAfter, where } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 
 // Servicios
@@ -41,6 +41,22 @@ const normalizarTextoFactura = (valor) => String(valor || '')
 
 const normalizarProveedorFactura = (valor) => normalizarTextoFactura(valor)
   .replace(/(sociedadanonima|sociedadderesponsabilidadlimitada|sau|srl|sa)$/i, '');
+
+const estadosFacturaExistente = new Set(['pendiente', 'pagado', 'contabilizado']);
+
+const obtenerClaveFactura = (factura) => {
+  const numero = String(factura?.n_factura || factura?.numero_comp || factura?.numero_factura || '')
+    .replace(/\D/g, '')
+    .replace(/^0+/, '');
+  if (!numero) return '';
+  const proveedor = normalizarProveedorFactura(factura?.proveedor) || String(factura?.proveedor_id || '').trim();
+  const tipo = normalizarTextoFactura(factura?.comprobante_tipo || factura?.tipo_comprobante || 'Factura A');
+  const fecha = String(factura?.fecha || '');
+  const anio = fecha.match(/(?:^|\/)(20\d{2})(?:$|[-/])/)
+    ? fecha.match(/(?:^|\/)(20\d{2})(?:$|[-/])/)[1]
+    : '';
+  return [proveedor, tipo, numero, anio].join('|');
+};
 
 const obtenerIdentificadorComprobante = (factura) => {
   const nroOriginal = String(factura?.n_factura || factura?.numero_comp || '').trim();
@@ -116,6 +132,7 @@ export default function Compras() {
   const [enviandoFacturas, setEnviandoFacturas] = useState(false);
   const [localLoading, setLocalLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const duplicadosMailEnProceso = useRef(new Set());
   const [generandoPdfOcId, setGenerandoPdfOcId] = useState(null);
 
   const [candidatosProveedor, setCandidatosProveedor] = useState([]);
@@ -276,12 +293,68 @@ export default function Compras() {
     const optimistasValidas = optimisticFacturas.filter((o) => !idsBorrados.includes(obtenerIdReal(o)));
     const idsOptimistas = optimistasValidas.map((o) => obtenerIdReal(o));
     const fuentesReales = [...(facturas || []), ...facturasHistoricas];
-    const realesValidas = fuentesReales.filter((f) => {
+    const unicasPorId = new Map();
+    fuentesReales.forEach((factura) => {
+      const id = obtenerIdReal(factura);
+      if (!id || !unicasPorId.has(id)) unicasPorId.set(id || `sin-id-${unicasPorId.size}`, factura);
+    });
+    const realesValidas = [...unicasPorId.values()].filter((f) => {
       const id = obtenerIdReal(f);
       return !idsBorrados.includes(id) && !idsOptimistas.includes(id);
     });
     return [...optimistasValidas, ...realesValidas];
   }, [facturas, facturasHistoricas, optimisticFacturas, deletedFacturas, obtenerIdReal]);
+
+  useEffect(() => {
+    const estadosAsignados = new Map();
+    facturasRender.forEach((factura) => {
+      const estado = String(buscarValorEnObjeto(factura, ['estado_pago']) || 'pendiente').trim().toLowerCase();
+      const clave = obtenerClaveFactura(factura);
+      const id = obtenerIdReal(factura);
+      if (estadosFacturaExistente.has(estado) && clave && id) {
+        if (!estadosAsignados.has(clave)) estadosAsignados.set(clave, new Set());
+        estadosAsignados.get(clave).add(id);
+      }
+    });
+
+    const pendientesDuplicados = facturasRender.filter((factura) => {
+      const estado = String(buscarValorEnObjeto(factura, ['estado_pago']) || '').trim().toLowerCase();
+      const clave = obtenerClaveFactura(factura);
+      const idsAsignados = estadosAsignados.get(clave);
+      return estado === 'a asignar' && clave &&
+        idsAsignados && [...idsAsignados].some((id) => id !== obtenerIdReal(factura));
+    });
+
+    pendientesDuplicados.forEach((pendiente) => {
+      const id = obtenerIdReal(pendiente);
+      if (!id || duplicadosMailEnProceso.current.has(id)) return;
+      duplicadosMailEnProceso.current.add(id);
+
+      runTransaction(db, async (transaction) => {
+        const referencia = doc(db, 'facturas_compras', id);
+        const snapshot = await transaction.get(referencia);
+        if (!snapshot.exists()) return false;
+        const actual = snapshot.data();
+        const estadoActual = String(actual.estado_pago || '').trim().toLowerCase();
+        if (estadoActual !== 'a asignar' || obtenerClaveFactura(actual) !== obtenerClaveFactura(pendiente)) {
+          return false;
+        }
+        transaction.delete(referencia);
+        return true;
+      }).then((eliminado) => {
+        if (!eliminado) return;
+        setDeletedFacturas((prev) => [...new Set([...prev, id])]);
+        setFacturasHistoricas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== id));
+        setOptimisticFacturas((prev) => prev.filter((factura) => obtenerIdReal(factura) !== id));
+        toast.success(`Se eliminó de Firestore la factura repetida ${pendiente.n_factura || ''}.`);
+      }).catch((error) => {
+        console.error('No se pudo eliminar la factura de mail duplicada:', error);
+        toast.error(`Se detectó una factura de mail repetida, pero no se pudo borrar: ${error.message || 'error desconocido'}`);
+      }).finally(() => {
+        duplicadosMailEnProceso.current.delete(id);
+      });
+    });
+  }, [facturasRender, buscarValorEnObjeto, obtenerIdReal]);
 
   const ordenesRender = useMemo(() => {
     const idsBorrados = deletedOcs.map(String);
@@ -518,12 +591,28 @@ export default function Compras() {
 
     setFiltrandoFacturas(true);
 
+    // Una factura puede conservar otro documento huérfano en "a asignar".
+    // Si existe en pendiente, pagado o contabilizado, el pendiente duplicado se elimina.
+    const clavesYaAsignadas = new Set(
+      facturasRender
+        .filter((factura) => estadosFacturaExistente.has(String(buscarValorEnObjeto(factura, ['estado_pago']) || '').trim().toLowerCase()))
+        .map(obtenerClaveFactura)
+        .filter(Boolean)
+    );
+
     const procesarBloque = (inicio) => {
       if (cancelado) return;
       const fin = Math.min(inicio + tamanoBloque, facturasRender.length);
 
       for (let idx = inicio; idx < fin; idx += 1) {
         const f = facturasRender[idx];
+        const estadoActual = String(buscarValorEnObjeto(f, ['estado_pago']) || 'pendiente').trim().toLowerCase();
+        const claveFactura = obtenerClaveFactura(f);
+        if (
+          estadoActual === 'a asignar' &&
+          claveFactura &&
+          clavesYaAsignadas.has(claveFactura)
+        ) continue;
         const provId = buscarValorEnObjeto(f, ['proveedor_id']);
         if (filtroProveedor && String(provId) !== String(filtroProveedor)) continue;
 
@@ -532,13 +621,14 @@ export default function Compras() {
         if (filtroFechaHasta && fFecha && fFecha > filtroFechaHasta) continue;
 
         if (idDocumento && String(buscarValorEnObjeto(f, [idDocumento[0]])).trim() !== idDocumento[1]) continue;
-        if (pagoFiltro && String(buscarValorEnObjeto(f, ['estado_pago']) || 'pendiente').toLowerCase().trim() !== pagoFiltro) continue;
+        if (pagoFiltro && estadoActual !== pagoFiltro) continue;
 
         const nroFact = buscarValorEnObjeto(f, ['n_factura']);
         const totalFact = buscarValorEnObjeto(f, ['total']);
         const idFact = obtenerIdReal(f);
         const tieneNumeroFactura = nroFact && !esACompletar(nroFact);
-        const key = tieneNumeroFactura ? `${nroFact}-${totalFact}` : idFact || `key-${idx}`;
+        const proveedorKey = String(provId || normalizarProveedorFactura(buscarValorEnObjeto(f, ['proveedor'])));
+        const key = tieneNumeroFactura ? `${proveedorKey}-${nroFact}-${totalFact}` : idFact || `key-${idx}`;
         const existente = unicosMap.get(key);
         const aMillis = (valor) => {
           if (!valor) return 0;
