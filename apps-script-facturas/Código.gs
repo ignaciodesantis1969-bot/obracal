@@ -2027,9 +2027,24 @@ function guardarEnFirestore(coleccion, data, omitirChequeoDuplicado) {
     }
   }
 
-  var url = "https://firestore.googleapis.com/v1/projects/" + projectId + "/databases/(default)/documents/" + coleccion;
+  // Para adjuntos recibidos por Resend, usar una ruta estable por correo y adjunto.
+  // La consulta anterior seguida de un POST con ID aleatorio permitía que dos
+  // reintentos concurrentes pasaran el chequeo y crearan dos facturas.
+  var esAdjuntoResend = data.resend_email_id && data.resend_attachment_id;
+  var url;
+  var metodo;
+  if (esAdjuntoResend) {
+    var claveAdjunto = String(data.resend_email_id) + "|" + String(data.resend_attachment_id);
+    var hashAdjunto = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, claveAdjunto);
+    var idAdjunto = Utilities.base64EncodeWebSafe(hashAdjunto).replace(/=+$/g, "");
+    url = "https://firestore.googleapis.com/v1/projects/" + projectId + "/databases/(default)/documents/" + coleccion + "/resend_" + idAdjunto;
+    metodo = "patch";
+  } else {
+    url = "https://firestore.googleapis.com/v1/projects/" + projectId + "/databases/(default)/documents/" + coleccion;
+    metodo = "post";
+  }
   var firestoreResponse = UrlFetchApp.fetch(url, {
-    method: "post", contentType: "application/json",
+    method: metodo, contentType: "application/json",
     headers: { Authorization: "Bearer " + tokenData.access_token },
     payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true
   });
