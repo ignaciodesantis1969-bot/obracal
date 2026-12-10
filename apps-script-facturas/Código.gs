@@ -1760,6 +1760,18 @@ function procesarFacturaDesdeWebhook(webhookData) {
 
         var d = resultadoIA.data;
         var nFactura = d.n_factura || "A completar";
+        // Detectar comprobantes ya registrados antes de crear una factura "A asignar".
+        // Esta detección ocurre al recibir el mail, sin esperar a que alguien abra Compras.
+        var facturaExistente = buscarFacturaExistentePorCuitYNumero(d.cuit, nFactura);
+        if (facturaExistente) {
+          var avisoEnviado = enviarAvisoFacturaRepetida(webhookData.data, d, nFactura, facturaExistente);
+          if (avisoEnviado) {
+            file.setTrashed(true);
+            Logger.log("Factura repetida detectada y aviso enviado: " + nFactura);
+            facturaProcesada = true;
+            continue;
+          }
+        }
         var tieneImportes = (Number(d.total) || 0) > 0 || (Number(d.subtotal) || 0) > 0 ||
           (Number(d.iva_21) || 0) > 0 || (Number(d.iva_10_5) || 0) > 0 ||
           (Number(d.persp_iibb_bs_as) || 0) > 0 || (Number(d.persp_iibb_caba) || 0) > 0 ||
@@ -1834,6 +1846,106 @@ function procesarFacturaDesdeWebhook(webhookData) {
     Logger.log("🚨 Error general: " + error.toString());
     return responderJSON({ success: false, error: error.toString() });
   }
+}
+
+function obtenerTokenFirestoreWebhook() {
+  var props = PropertiesService.getScriptProperties();
+  var clientEmail = props.getProperty('FIREBASE_CLIENT_EMAIL');
+  var privateKey = props.getProperty('FIREBASE_PRIVATE_KEY');
+  if (!clientEmail || !privateKey) throw new Error('Faltan credenciales de Firebase.');
+  privateKey = privateKey.replace(/\\n/g, '\n');
+  var now = Math.floor(Date.now() / 1000);
+  var header = Utilities.base64EncodeWebSafe(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  var claims = Utilities.base64EncodeWebSafe(JSON.stringify({
+    iss: clientEmail,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: now + 3600,
+    iat: now
+  }));
+  var input = header + '.' + claims;
+  var signature = Utilities.computeRsaSha256Signature(input, privateKey);
+  var jwt = input + '.' + Utilities.base64EncodeWebSafe(signature);
+  var response = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt },
+    muteHttpExceptions: true
+  });
+  var result = JSON.parse(response.getContentText());
+  if (!result.access_token) throw new Error('No se pudo autenticar con Firestore.');
+  return result.access_token;
+}
+
+function buscarFacturaExistentePorCuitYNumero(cuit, numero) {
+  var cuitNormalizado = String(cuit || '').replace(/\D/g, '');
+  var numeroNormalizado = String(numero || '').replace(/\D/g, '');
+  if (cuitNormalizado.length !== 11 || !numeroNormalizado || numero === 'A completar') return null;
+  try {
+    var token = obtenerTokenFirestoreWebhook();
+    var url = 'https://firestore.googleapis.com/v1/projects/gi-mo-sicesa/databases/(default)/documents:runQuery';
+    var query = { structuredQuery: {
+      from: [{ collectionId: 'facturas_compras' }],
+      where: { fieldFilter: { field: { fieldPath: 'cuit' }, op: 'EQUAL', value: { stringValue: String(cuit || '') } } },
+      limit: 100
+    }};
+    var response = UrlFetchApp.fetch(url, {
+      method: 'post', contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify(query), muteHttpExceptions: true
+    });
+    if (response.getResponseCode() !== 200) throw new Error(response.getContentText());
+    var rows = JSON.parse(response.getContentText()) || [];
+    for (var i = 0; i < rows.length; i++) {
+      var fields = rows[i].document && rows[i].document.fields;
+      if (!fields) continue;
+      var numeroExistente = fields.n_factura && fields.n_factura.stringValue || fields.numero_comp && fields.numero_comp.stringValue || '';
+      if (String(numeroExistente).replace(/\D/g, '') === numeroNormalizado) {
+        return {
+          id: rows[i].document.name.split('/').pop(),
+          codigo: fields.codigo && fields.codigo.stringValue || '',
+          proveedor: fields.proveedor && fields.proveedor.stringValue || ''
+        };
+      }
+    }
+  } catch (error) {
+    Logger.log('No se pudo buscar factura repetida por CUIT y número: ' + error.toString());
+  }
+  return null;
+}
+
+function enviarAvisoFacturaRepetida(emailData, facturaData, numero, existente) {
+  var emailCrudo = String(emailData.from || '').trim();
+  var match = emailCrudo.match(/<([^<>]+)>/);
+  var destino = (match ? match[1] : emailCrudo).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destino)) return false;
+  var props = PropertiesService.getScriptProperties();
+  var apiKey = props.getProperty('RESEND_API_KEY');
+  var remitente = props.getProperty('RESEND_FROM_EMAIL');
+  if (!apiKey || !remitente) throw new Error('Faltan RESEND_API_KEY o RESEND_FROM_EMAIL en Apps Script.');
+  var invoice = String(numero || 'S/N');
+  var proveedor = String(facturaData.proveedor || existente.proveedor || '');
+  var codigo = existente.codigo ? ' Ya figura registrada con el código ' + existente.codigo + '.' : ' Ya figura registrada en el sistema.';
+  var body = 'Hola,\n\nLa factura ' + invoice + (proveedor ? ' de ' + proveedor : '') +
+    ' ya existe.' + codigo + ' No se registró nuevamente.\n\nSaludos.';
+  var idempotencyInput = String(emailData.email_id || emailData.message_id || destino + ':' + invoice) +
+    ':' + String(existente.id) + ':factura-duplicada';
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idempotencyInput);
+  var idempotencyKey = Utilities.base64EncodeWebSafe(digest).replace(/=+$/g, '');
+  var headers = {};
+  if (emailData.message_id) {
+    var messageId = String(emailData.message_id).replace(/[<>]/g, '');
+    headers['In-Reply-To'] = '<' + messageId + '>';
+    headers.References = '<' + messageId + '>';
+  }
+  var response = UrlFetchApp.fetch('https://api.resend.com/emails', {
+    method: 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Idempotency-Key': idempotencyKey },
+    payload: JSON.stringify({ from: remitente, to: [destino], subject: 'Factura ' + invoice + ': ya existe', text: body, headers: headers }),
+    muteHttpExceptions: true
+  });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) {
+    throw new Error('Resend no pudo enviar el aviso: ' + response.getContentText());
+  }
+  return true;
 }
 
 function eliminarFacturaDuplicadaPendiente(codigo) {
