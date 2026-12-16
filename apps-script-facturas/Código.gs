@@ -1883,27 +1883,34 @@ function buscarFacturaExistentePorCuitYNumero(cuit, numero) {
   try {
     var token = obtenerTokenFirestoreWebhook();
     var url = 'https://firestore.googleapis.com/v1/projects/gi-mo-sicesa/databases/(default)/documents:runQuery';
-    var query = { structuredQuery: {
-      from: [{ collectionId: 'facturas_compras' }],
-      where: { fieldFilter: { field: { fieldPath: 'cuit' }, op: 'EQUAL', value: { stringValue: String(cuit || '') } } },
-      limit: 100
-    }};
-    var response = UrlFetchApp.fetch(url, {
-      method: 'post', contentType: 'application/json',
-      headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify(query), muteHttpExceptions: true
-    });
-    if (response.getResponseCode() !== 200) throw new Error(response.getContentText());
-    var rows = JSON.parse(response.getContentText()) || [];
-    for (var i = 0; i < rows.length; i++) {
-      var fields = rows[i].document && rows[i].document.fields;
-      if (!fields) continue;
-      var numeroExistente = fields.n_factura && fields.n_factura.stringValue || fields.numero_comp && fields.numero_comp.stringValue || '';
-      if (String(numeroExistente).replace(/\D/g, '') === numeroNormalizado) {
-        return {
-          id: rows[i].document.name.split('/').pop(),
-          codigo: fields.codigo && fields.codigo.stringValue || '',
-          proveedor: fields.proveedor && fields.proveedor.stringValue || ''
-        };
+    var cuitVariantes = [String(cuit || '').trim(), cuitNormalizado, cuitNormalizado.slice(0, 2) + '-' + cuitNormalizado.slice(2, 10) + '-' + cuitNormalizado.slice(10)];
+    var vistos = {};
+    for (var v = 0; v < cuitVariantes.length; v++) {
+      var query = { structuredQuery: {
+        from: [{ collectionId: 'facturas_compras' }],
+        where: { fieldFilter: { field: { fieldPath: 'cuit' }, op: 'EQUAL', value: { stringValue: cuitVariantes[v] } } },
+        limit: 100
+      }};
+      var response = UrlFetchApp.fetch(url, {
+        method: 'post', contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify(query), muteHttpExceptions: true
+      });
+      if (response.getResponseCode() !== 200) throw new Error(response.getContentText());
+      var rows = JSON.parse(response.getContentText()) || [];
+      for (var i = 0; i < rows.length; i++) {
+        var document = rows[i].document;
+        var fields = document && document.fields;
+        if (!fields || vistos[document.name]) continue;
+        vistos[document.name] = true;
+        var cuitExistente = String(fields.cuit && fields.cuit.stringValue || '').replace(/\D/g, '');
+        var numeroExistente = fields.n_factura && fields.n_factura.stringValue || fields.numero_comp && fields.numero_comp.stringValue || '';
+        if (cuitExistente === cuitNormalizado && String(numeroExistente).replace(/\D/g, '') === numeroNormalizado) {
+          return {
+            id: document.name.split('/').pop(),
+            codigo: fields.codigo && fields.codigo.stringValue || '',
+            proveedor: fields.proveedor && fields.proveedor.stringValue || ''
+          };
+        }
       }
     }
   } catch (error) {

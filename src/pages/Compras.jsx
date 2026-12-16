@@ -45,10 +45,14 @@ const normalizarProveedorFactura = (valor) => normalizarTextoFactura(valor)
 const estadosFacturaExistente = new Set(['pendiente', 'pagado', 'contabilizado']);
 
 const obtenerClaveFactura = (factura) => {
-  const numero = String(factura?.n_factura || factura?.numero_comp || factura?.numero_factura || '')
-    .replace(/\D/g, '')
-    .replace(/^0+/, '');
+  const numeroOriginal = String(factura?.n_factura || factura?.numero_comp || factura?.numero_factura || '');
+  const numero = numeroOriginal.replace(/\D/g, '');
   if (!numero) return '';
+  const cuit = String(factura?.cuit || factura?.CUIT || '').replace(/\D/g, '');
+  // La recepción por mail identifica duplicados por CUIT y número del comprobante.
+  // Usar la misma clave evita borrar/ocultar pendientes por coincidencias de nombre,
+  // tipo o año que no representan el mismo emisor.
+  if (cuit.length === 11) return `cuit|${cuit}|${numero}`;
   const proveedor = normalizarProveedorFactura(factura?.proveedor) || String(factura?.proveedor_id || '').trim();
   const tipo = normalizarTextoFactura(factura?.comprobante_tipo || factura?.tipo_comprobante || 'Factura A');
   const fecha = String(factura?.fecha || '');
